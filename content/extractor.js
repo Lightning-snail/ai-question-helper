@@ -6,8 +6,8 @@
  * and tables, while the screenshot preserves figures, charts and layout.
  */
 (function () {
-  if (globalThis.__kaogongExtractorLoaded) return;
-  globalThis.__kaogongExtractorLoaded = true;
+  if (globalThis.__aiQuestionHelperExtractorLoaded) return;
+  globalThis.__aiQuestionHelperExtractorLoaded = true;
 
   const MAX_TEXT_CHARS = 20000;
   const VIEWPORT_MARGIN = 36;
@@ -130,7 +130,7 @@
         if (parent.closest('script, style, noscript, template, option, title')) {
           return NodeFilter.FILTER_REJECT;
         }
-        if (parent.closest('[data-kaogong-ai-host]')) return NodeFilter.FILTER_REJECT;
+        if (parent.closest('[data-ai-question-helper-host]')) return NodeFilter.FILTER_REJECT;
         if (parent.isContentEditable) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       },

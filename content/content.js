@@ -1,13 +1,13 @@
 (function () {
-  if (globalThis.__kaogongContentLoaded) return;
-  globalThis.__kaogongContentLoaded = true;
+  if (globalThis.__aiQuestionHelperContentLoaded) return;
+  globalThis.__aiQuestionHelperContentLoaded = true;
 
   const Extractor = globalThis.KaoGongExtractor;
   if (!Extractor) return;
 
   const host = document.createElement('div');
-  host.id = 'kaogong-ai-extension-root';
-  host.setAttribute('data-kaogong-ai-host', '');
+  host.id = 'ai-question-helper-root';
+  host.setAttribute('data-ai-question-helper-host', '');
   host.style.all = 'initial';
   host.style.position = 'fixed';
   host.style.zIndex = '2147483647';

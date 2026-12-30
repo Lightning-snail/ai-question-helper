@@ -8,19 +8,32 @@
 
 使用扩展不需要 Node.js、不需要构建、不需要 `npm install`。Node.js 仅在运行测试时需要。
 
-## 2. 从源码安装
+## 2. 下载 ZIP 安装（推荐）
 
-### 2.1 获取代码
+[⬇️ 下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)（约 2.5 MB）
+
+1. 下载 ZIP 并解压到任意目录。
+2. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
+3. 点击「加载已解压的扩展程序」。
+4. 选择解压后**直接包含 `manifest.json`** 的那一层文件夹（例如 `ai-question-helper-1.1.1`）。
+5. 如果多套了一层目录，请选择里面那层包含 `manifest.json` 的文件夹。
+6. 刷新已打开的答题页面。
+
+> 该 ZIP 是 GitHub 从 `main` 分支生成的源码包，免构建；里面包含完整文档、测试和图标。
+
+## 3. 从源码安装
+
+### 3.1 获取代码
 
 用 Git：
 
 ```bash
-git clone https://github.com/Lightning-snail/kaogong-ai-extension.git
+git clone https://github.com/Lightning-snail/ai-question-helper.git
 ```
 
 或下载仓库源码压缩包并解压。
 
-### 2.2 加载到 Chrome
+### 3.2 加载到 Chrome
 
 1. 打开地址 `chrome://extensions/`。
 2. 打开右上角的「开发者模式」。
@@ -30,7 +43,7 @@ git clone https://github.com/Lightning-snail/kaogong-ai-extension.git
 
 安装后，**已打开的网页需要刷新一次**，内容脚本才会注入；之后新打开的网页自动生效。
 
-## 3. 配置模型
+## 4. 配置模型
 
 打开侧边栏右上角的齿轮，或点「管理模型」：
 
@@ -40,7 +53,7 @@ git clone https://github.com/Lightning-snail/kaogong-ai-extension.git
 4. 点「测试连接」。
 5. 成功后保存；需要立刻使用时点「设为当前使用」，或在侧边栏顶部「当前模型」中切换。
 
-### 3.1 内置预设
+### 4.1 内置预设
 
 | 预设 | 接口 | Base URL |
 |---|---|---|
@@ -57,7 +70,7 @@ git clone https://github.com/Lightning-snail/kaogong-ai-extension.git
 
 预设中的模型 ID 是示例，不代表服务商现在仍提供该模型；请以你账号的可用模型列表为准。
 
-### 3.2 自定义接口
+### 4.2 自定义接口
 
 扩展支持两种消息协议：
 
@@ -66,7 +79,7 @@ git clone https://github.com/Lightning-snail/kaogong-ai-extension.git
 
 如果 Base URL 已经包含完整的 `/chat/completions` 或 `/messages` 路径，扩展不会再重复拼接。
 
-## 4. 更新
+## 5. 更新
 
 如果从 Git 仓库加载：
 
@@ -81,11 +94,11 @@ git pull
 - 设置与模型配置保留；
 - 正在进行的会话是扩展会话级存储，重新加载扩展后可能被清空，需要重新点一次「AI 解析」。
 
-## 5. 卸载
+## 6. 卸载
 
 在 `chrome://extensions/` 的「AI 刷题助手」卡片上点击「移除」。其在本机 Chrome 中的配置与会话数据会随扩展移除。
 
-## 6. 权限说明
+## 7. 权限说明
 
 | 权限 | 用途 |
 |---|---|
@@ -95,7 +108,7 @@ git pull
 
 安装时 Chrome 会显示「读取和更改所有网站上的数据」。这是通用网页能力的代价，不表示扩展会上传这些数据。扩展没有统计上报，也没有自建服务器。
 
-## 7. 常见问题
+## 8. 常见问题
 
 ### 页面右下角没有「AI 解析」
 

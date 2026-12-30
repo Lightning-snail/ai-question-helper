@@ -1,24 +1,24 @@
 {
-  "name": "kaogong-ai-extension",
-  "version": "1.1.0",
+  "name": "ai-question-helper",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "AI 刷题助手：通用答题网页的 AI 读题、流式解析、连续追问 Chrome 扩展。",
   "license": "MIT",
-  "homepage": "https://github.com/Lightning-snail/kaogong-ai-extension#readme",
+  "homepage": "https://github.com/Lightning-snail/ai-question-helper#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lightning-snail/kaogong-ai-extension.git"
+    "url": "https://github.com/Lightning-snail/ai-question-helper.git"
   },
   "bugs": {
-    "url": "https://github.com/Lightning-snail/kaogong-ai-extension/issues"
+    "url": "https://github.com/Lightning-snail/ai-question-helper/issues"
   },
   "keywords": [
     "chrome-extension",
     "ai",
     "quiz",
-    "examprep",
-    "kaogong"
+    "exam-prep",
+    "question-bank"
   ],
   "engines": {
     "node": ">=20"

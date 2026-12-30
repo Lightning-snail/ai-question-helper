@@ -423,7 +423,7 @@ try {
   quiz.on('pageerror', (error) => quizErrors.push(String(error)));
   await quiz.goto(`${baseUrl}/quiz`);
   await quiz.waitForFunction(() => {
-    const host = document.querySelector('#kaogong-ai-extension-root');
+    const host = document.querySelector('#ai-question-helper-root');
     return host && host.style.display === 'block';
   }, null, { timeout: 10000 });
   await quiz.screenshot({ path: path.join(artifactDir, 'quiz-page-with-pill.png') });
@@ -431,9 +431,9 @@ try {
 
   const article = await context.newPage();
   await article.goto(`${baseUrl}/article`);
-  await article.waitForFunction(() => Boolean(document.querySelector('#kaogong-ai-extension-root')));
+  await article.waitForFunction(() => Boolean(document.querySelector('#ai-question-helper-root')));
   const hiddenOnArticle = await article.evaluate(
-    () => document.querySelector('#kaogong-ai-extension-root').style.display,
+    () => document.querySelector('#ai-question-helper-root').style.display,
   );
   assert.equal(hiddenOnArticle, 'none');
   await article.evaluate(() => {
@@ -445,7 +445,7 @@ try {
     selection.addRange(range);
   });
   await article.waitForFunction(
-    () => document.querySelector('#kaogong-ai-extension-root')?.style.display === 'block',
+    () => document.querySelector('#ai-question-helper-root')?.style.display === 'block',
     null,
     { timeout: 3000 },
   );
@@ -660,7 +660,7 @@ try {
     selection.addRange(range);
   });
   await quiz.waitForFunction(
-    () => document.querySelector('#kaogong-ai-extension-root')?.style.display === 'block',
+    () => document.querySelector('#ai-question-helper-root')?.style.display === 'block',
   );
   const beforeSelectionCapture = requests.length;
   await panel.evaluate(() => document.getElementById('reanalyzeBtn').click());
@@ -703,7 +703,7 @@ try {
   await panel.close();
   await quiz.bringToFront();
   const beforeRealPanel = requests.length;
-  await quiz.locator('#kaogong-ai-extension-root button.kg-btn').click();
+  await quiz.locator('#ai-question-helper-root button.kg-btn').click();
 
   async function listTargets() {
     return (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json());

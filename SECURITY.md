@@ -8,7 +8,7 @@
 
 请通过 GitHub 的私密安全报告入口联系维护者：
 
-<https://github.com/Lightning-snail/kaogong-ai-extension/security/advisories/new>
+<https://github.com/Lightning-snail/ai-question-helper/security/advisories/new>
 
 如果该入口暂不可用，请先在 issue 中说明「涉及安全问题，需要私下联系」，**不要在公开 issue 中粘贴利用代码、真实 API Key、Cookie 或他人页面数据**。
 

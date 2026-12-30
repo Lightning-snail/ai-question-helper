@@ -4,7 +4,9 @@
 
 不手动截图，不复制粘贴，不绑定某个题库，也不绑定某个模型。
 
-`v1.1.0` · Chrome 116+ · Manifest V3 · MIT License
+`v1.1.1` · Chrome 116+ · Manifest V3 · MIT License
+
+**[⬇️ 下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)**（约 2.5 MB，无需构建，解压即用）
 
 [产品说明](docs/PRODUCT.md) · [安装说明](docs/INSTALL.md) · [使用说明](docs/USAGE.md) · [技术架构](docs/ARCHITECTURE.md) · [隐私说明](docs/PRIVACY.md) · [更新日志](CHANGELOG.md)
 
@@ -35,18 +37,20 @@ AI 刷题助手把这个流程压缩成一次点击：
 - **公式与排版**：内置 KaTeX 本地渲染 LaTeX 公式；答案高亮框、小节标题、列表、表格、代码块都做了适配。
 - **隐私优先**：无中转服务器、无统计上报，API Key 只保存在本机，解析请求直接发给你配置的模型服务。
 
-## 30 秒安装
+## 下载即用（ZIP）
 
-1. 打开 `chrome://extensions/`；
-2. 打开右上角「开发者模式」；
-3. 点「加载已解压的扩展程序」，选择本仓库目录；
-4. 刷新已打开的答题页面。
+1. 点击 **[下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)** 并解压。
+2. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
+3. 点「加载已解压的扩展程序」，选择解压后**包含 `manifest.json`** 的文件夹（例如 `ai-question-helper-1.1.1`）。
+4. 刷新已打开的答题页面，点右下角「AI 解析」即可开始。
+
+首次使用先在侧边栏配置模型：点齿轮或「管理模型」→ 选服务商预设 → 填模型 ID 和 API Key → 需要视觉能力时勾选「支持图片」→ 点「测试连接」→ 保存。
 
 详细步骤、更新和排错见 [安装说明](docs/INSTALL.md)。
 
 ## 第一次配置
 
-在侧边栏点齿轮或「管理模型」→ 选择服务商预设 → 填模型 ID 和 API Key → 如果模型支持图片，勾选「支持图片」→ 点「测试连接」→ 保存。
+配置入口：在侧边栏点齿轮或「管理模型」→ 选择服务商预设 → 填模型 ID 和 API Key → 如果模型支持图片，勾选「支持图片」→ 点「测试连接」→ 保存。
 
 支持 DeepSeek、OpenAI、Anthropic Claude、火山方舟、通义千问、Kimi、智谱、SiliconFlow、Ollama，以及任何 OpenAI 兼容 / Anthropic Messages 接口。预设中的模型 ID 只是示例，请以你账号实际可用的模型列表为准。
 
