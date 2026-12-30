@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI 刷题助手</title>
+    <link rel="stylesheet" href="vendor/katex/katex.min.css" />
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">AI</span>
+          <div class="brand-text">
+            <h1>AI 刷题助手</h1>
+            <p>读当前题目，接着问下去</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="newChatBtn" class="icon-btn" type="button" title="开始新对话" aria-label="开始新对话" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <button id="settingsBtn" class="icon-btn" type="button" title="模型设置" aria-label="模型设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.97 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.97a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="model-row">
+        <label for="modelSelect">当前模型</label>
+        <select id="modelSelect" aria-label="当前模型"></select>
+        <button id="manageModelsBtn" class="text-btn" type="button">管理模型</button>
+      </div>
+
+      <div id="noModelBanner" class="banner" hidden>
+        <div>
+          <strong>还没有配置模型</strong>
+          <p>支持 OpenAI 兼容接口、Anthropic、Ollama 本地模型等。</p>
+        </div>
+        <button id="configureBtn" class="banner-btn" type="button">去配置</button>
+      </div>
+
+      <div id="progressLine" class="progress-line" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="progressText">正在读取当前页面…</span>
+      </div>
+
+      <div id="globalNotice" class="notice" role="alert" hidden>
+        <span id="globalNoticeText"></span>
+        <button id="noticeCloseBtn" class="notice-close" type="button" aria-label="关闭提示">×</button>
+      </div>
+
+      <main id="main">
+        <section id="welcome" class="welcome">
+          <div class="welcome-art" aria-hidden="true">
+            <span>AI</span>
+            <svg viewBox="0 0 48 48"><path d="M11 13h26a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H23l-7 5v-5h-5a4 4 0 0 1-4-4V17a4 4 0 0 1 4-4Z" /><path d="M16 22h16M16 28h10" /></svg>
+          </div>
+          <h2>读当前题目，直接问 AI</h2>
+          <p class="welcome-copy">
+            自动读取当前屏幕的题目文字和画面，不用截图、不用复制、不用切换窗口。解析后还可以继续追问。
+          </p>
+          <button id="analyzeWelcomeBtn" class="primary-btn" type="button">
+            <span>解析当前题</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          </button>
+          <ul class="tips">
+            <li><b>第一步</b> 把要问的题滚到屏幕里，确保题干和选项都在当前画面</li>
+            <li><b>可选</b> 先用鼠标选中题干，准确性更高</li>
+            <li><b>更准</b> 图形、图表或页面较乱时，在「管理模型」里勾选「支持图片」并选用视觉模型</li>
+          </ul>
+        </section>
+
+        <section id="thread" hidden>
+          <div class="context-card" id="contextCard">
+            <div class="context-head">
+              <div class="context-title-wrap">
+                <span class="eyebrow">当前页面</span>
+                <h2 id="contextTitle"></h2>
+              </div>
+              <button id="reanalyzeBtn" class="ghost-btn" type="button" title="重新读取当前页面并开启一份新的解析对话">重新解析</button>
+            </div>
+            <div class="context-meta" id="contextMeta"></div>
+            <p class="context-preview" id="contextPreview"></p>
+          </div>
+
+          <div id="messages" class="messages" aria-live="polite"></div>
+        </section>
+      </main>
+
+      <footer id="composer" class="composer" hidden>
+        <div class="composer-box">
+          <textarea
+            id="questionInput"
+            rows="1"
+            maxlength="6000"
+            placeholder="继续追问，例如：B 为什么不对？"
+            aria-label="继续追问"
+          ></textarea>
+          <button id="sendBtn" class="send-btn" type="button">发送</button>
+          <button id="stopBtn" class="stop-btn" type="button" hidden>停止</button>
+        </div>
+        <div class="composer-hint">
+          <span>Enter 发送 · Shift+Enter 换行</span>
+          <span id="usageText"></span>
+        </div>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
