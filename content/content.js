@@ -2,7 +2,7 @@
   if (globalThis.__aiQuestionHelperContentLoaded) return;
   globalThis.__aiQuestionHelperContentLoaded = true;
 
-  const Extractor = globalThis.KaoGongExtractor;
+  const Extractor = globalThis.AiQuestionHelperExtractor;
   if (!Extractor) return;
 
   const host = document.createElement('div');

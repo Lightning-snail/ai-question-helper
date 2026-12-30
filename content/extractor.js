@@ -244,5 +244,5 @@
     };
   }
 
-  globalThis.KaoGongExtractor = { extractPageData, looksLikeQuiz, selectionText };
+  globalThis.AiQuestionHelperExtractor = { extractPageData, looksLikeQuiz, selectionText };
 })();
