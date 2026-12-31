@@ -2,7 +2,7 @@
 
 ## 1. 总览
 
-AI 刷题助手是一个无构建步骤的 Chrome Manifest V3 扩展，使用原生 ES Modules、CSS 和扩展 API。它由五个部分组成：
+AI 刷题助手是一个无构建步骤的 Chrome Manifest V3 扩展，使用原生 ES Modules、CSS 和扩展 API。它由扩展侧和可选的邀请码服务端组成：
 
 ```text
 ┌────────────────────┐     消息      ┌─────────────────────────┐
@@ -20,6 +20,9 @@ AI 刷题助手是一个无构建步骤的 Chrome Manifest V3 扩展，使用原
                                     ┌──────────▼──────────────┐
                                     │ options.html 模型设置页  │
                                     └─────────────────────────┘
+
+邀请码模式（可选）：
+侧边栏 ──设备 token──▶ server/（Node + SQLite 邀请码服务） ──上游 Key──▶ 模型服务
 ```
 
 ## 2. 组件
@@ -70,7 +73,22 @@ AI 刷题助手是一个无构建步骤的 Chrome Manifest V3 扩展，使用原
 - 支持服务商预设、快速填入、显示／隐藏 Key、保存、设为当前、测试连接、删除。
 - 保存写入 `chrome.storage.local` 的 `kg_settings_v1`，所有扩展上下文通过 `storage.onChanged` 或消息更新。
 
-### 2.5 共享模块
+### 2.5 邀请码页 `invite.*`
+
+- 输入「服务地址 + 邀请码」，通过 Worker 的 `KG_MANAGED_ACTIVATE` 请求服务端 `/api/activate`；
+- 展示托管模型、设备凭证有效期、邀请码有效期、今日用量和每日额度；
+- 支持刷新 `/api/me`、退出邀请码服务（只移除本地凭证，不删除服务端记录）；
+- 不接触模型 API Key，只显示服务端返回的公开状态。
+
+### 2.6 邀请码服务端 `server/`
+
+- 无外部运行依赖：`node:http` + Node 24 内置 `node:sqlite`。
+- `store.mjs`：配置加载、SQLite schema、邀请码哈希、设备、额度表、管理辅助函数。
+- `app.mjs`：HTTP 路由、设备鉴权、激活/额度/模型代理；`index.mjs` 启动；`admin.mjs` 本地 CLI。
+- 上游配置保存在 `server/config.json`（已 `.gitignore`），包含模型 API Key，绝不进入扩展。
+- 管理接口不暴露 HTTP，仅通过本机 CLI 操作 SQLite。
+
+### 2.7 共享模块
 
 | 文件 | 职责 |
 |---|---|
@@ -168,11 +186,26 @@ Content-Type: application/json
 - 截图缩放到最长边 2000 px 以控制视觉 token 消耗，同时保留中文可读性。
 - 悬浮按钮在截图前临时 `display:none`，防止自家 UI 进入截图。
 
+### 4.4 邀请码托管模式
+
+1. 管理员运行 `npm run server`，通过 `npm run invite -- create` 生成邀请码。
+2. 用户在邀请码页提交服务地址和邀请码；Worker 调 `/api/activate`，传入本机随机 `installId`。
+3. 服务端校验邀请码有效期、激活名额；按 `(code, installId)` 绑定设备，返回随机设备 token；数据库只存 token 的 SHA-256。
+4. Worker 把 `{ baseUrl, token, installId, 公开 upstream/limits }` 存到 `chrome.storage.local` 的 `kg_managed_v1`。
+5. 侧边栏检测到 `kg_managed_v1` 后进入托管模式：模型选择器变为不可切换的「邀请码服务 · 模型名」，隐藏本地模型设置入口。
+6. 解析/追问时，侧边栏经 `kg-chat` 端口发 `mode: 'managed'`；Worker 向 `${baseUrl}/api/chat` 发送 `Authorization: Bearer <token>` 和标准化消息。
+7. 服务端校验设备、邀请码状态、每日请求和 token 额度，用服务端配置的上游 Key 构造请求；把上游 SSE 归一化为 `text` / `reasoning` / `usage` / `finish` / `error` 事件，再流回 Worker。
+8. 侧边栏照常渲染 Markdown + KaTeX、累计 usage；退出邀请码服务时移除 `kg_managed_v1`，回到本地模型模式。
+
+托管模式只发送标准化 `{ system, messages }`，不暴露上游 Base URL 或 Key。当前服务端一个实例对应一个上游模型；更换模型需要改配置并重启。
+
 ## 5. 存储
 
 | 键 | 区域 | 内容 |
 |---|---|---|
 | `kg_settings_v1` | `chrome.storage.local` | `{ profiles: [...], activeId }`，包括各模型 Base URL、模型、Key、视觉开关、maxTokens、补充偏好 |
+| `kg_managed_v1` | `chrome.storage.local` | 邀请码服务地址、设备 token、installId、公开 upstream 信息、limits、有效期 |
+| `kg_install_id` | `chrome.storage.local` | 扩展本机随机安装标识，用于设备绑定 |
 | `kg_pending_<tabId>` | `chrome.storage.session` | 页面按钮触发的时间戳，30 秒内有效，侧边栏消费后删除 |
 | `kg_thread_<tabId>` | `chrome.storage.session` | 当前标签页的捕获信息与会话消息；关闭浏览器清空 |
 
@@ -211,10 +244,11 @@ Content-Type: application/json
 - 不加载远程脚本，不执行模型给出的代码；
 - KaTeX 以本地文件打包，`trust: false`；
 - 不做跨站数据汇总，不调用分析服务。
+- 邀请码模式：上游 Key 只在 `server/config.json`/服务端进程；邀请码只存 SHA-256；设备 token 只存 SHA-256；`/api/activate`、`/api/me`、`/api/chat` 不返回上游 Key 或 Base URL；服务端没有 HTTP 管理接口。
 
 ## 9. 测试与验证
 
-- `npm test`：Node 内置测试运行器，覆盖配置归一化、脱敏、请求构造、图片开关、SSE 分块、OpenAI/Anthropic 流事件、非流式 JSON、错误解析等。
+- `npm test`：Node 内置测试运行器（12 项），覆盖配置归一化、脱敏、请求构造、图片开关、SSE 分块、OpenAI/Anthropic 流事件、非流式 JSON、错误解析，以及邀请码服务的激活/设备名额/代理/额度/撤销集成测试。
 - `npm run test:e2e`：Playwright 驱动真实 Chrome 扩展运行时：
   - 临时 Chromium 配置，不碰用户日常 profile；
   - 本地假题库页面 + 假模型 HTTP 服务；
@@ -228,6 +262,12 @@ Content-Type: application/json
 
 端到端测试不调用任何真实模型或 API Key。
 
+- `npm run test:e2e:managed`：邀请码托管模式端到端测试（7 项）：
+  - 通过真实邀请码页激活邀请码；
+  - 侧边栏无本地模型也进入托管模式，只拿到公开状态；
+  - 通过服务端代理完成解析与追问，验证上游 Key 未进入扩展；
+  - 验证每日请求额度在服务端生效，并验证邀请码页刷新用量。
+
 ## 10. 兼容性与限制
 
 - 支持 Chrome 116+ 的 Side Panel API；不支持 Firefox 的 `sidePanel`。
@@ -236,6 +276,7 @@ Content-Type: application/json
 - 当前只做视口截图，不做整页滚动截图。
 - 模型协议只覆盖 Chat Completions 与 Anthropic Messages；其他自有协议需要适配 `shared/providers.js` 或使用网关转换。
 - 未做代理认证、自定义 HTTP 头、私有 CA 等企业网络特殊配置。
+- 邀请码服务需要 Node 24+；当前单实例单上游模型，未实现多租户/计费/管理后台；公网部署需自行加 HTTPS 反代和限流。
 
 ## 11. 第三方组件
 

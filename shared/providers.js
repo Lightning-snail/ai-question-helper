@@ -8,6 +8,8 @@
  */
 
 export const SETTINGS_KEY = 'kg_settings_v1';
+export const MANAGED_KEY = 'kg_managed_v1';
+export const INSTALL_ID_KEY = 'kg_install_id';
 export const PENDING_PREFIX = 'kg_pending_';
 export const THREAD_PREFIX = 'kg_thread_';
 

@@ -2,7 +2,7 @@
 
 ## 支持的版本
 
-当前维护 `1.1.x`。旧版本可能包含已知问题，请在 `chrome://extensions/` 中更新到最新版本后再报告。
+当前维护 `1.2.x`。旧版本可能包含已知问题，请在 `chrome://extensions/` 中更新到最新版本后再报告。
 
 ## 报告安全问题
 
@@ -23,11 +23,13 @@
 
 ## 安全模型要点
 
-- 扩展没有自建服务器，解析只直接请求用户配置的模型 Base URL；
-- **API Key** 存于 `chrome.storage.local`，只在 Service Worker 与设置页中读取，不进入内容脚本或页面 DOM；
+- 项目没有官方服务器。普通模式下解析直接请求用户配置的模型 Base URL；邀请码模式请求管理员自建的服务端；
+- 普通模式的 **API Key** 存于 `chrome.storage.local`，只在 Service Worker 与设置页中读取；邀请码模式的模型 Key 只在 `server/config.json` 或环境变量，扩展只保存设备 token；
+- 邀请码服务只保存邀请码与设备 token 的 SHA-256 哈希；没有 HTTP 管理接口；邀请码服务是 HTTP，公网部署应放在 HTTPS 反向代理之后；
 - 模型输出按不可信文本用 DOM API 渲染，不使用模型生成的 HTML；KaTeX 为本地打包，`trust: false`；
 - 扩展申请 `<all_urls>` 是为了通用网页读取与自定义模型接口；若你只使用少数站点，可自行审查代码后在本机构建权限更窄的版本；
 - 截图可能包含页面上的其他信息，是否发送由模型配置的「支持图片」开关控制。
+- `server/config.json`、`server/data/` 含敏感信息，已加入 `.gitignore`；不要把真实模型 Key 或数据库提交到仓库。
 
 ## 不在范围内
 

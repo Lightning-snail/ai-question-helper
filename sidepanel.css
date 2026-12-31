@@ -246,6 +246,7 @@ a:focus-visible {
 .banner {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -254,6 +255,13 @@ a:focus-visible {
   border: 1px solid var(--warn-border);
   border-radius: 12px;
   background: var(--warn-soft);
+}
+
+.banner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .banner strong {
@@ -279,6 +287,16 @@ a:focus-visible {
   font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
+}
+
+.banner-btn-secondary {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-text);
+}
+
+.banner-btn:hover {
+  filter: brightness(1.04);
 }
 
 .progress-line {

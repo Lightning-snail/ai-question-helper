@@ -4,11 +4,11 @@
 
 不手动截图，不复制粘贴，不绑定某个题库，也不绑定某个模型。
 
-`v1.1.1` · Chrome 116+ · Manifest V3 · MIT License
+`v1.2.0` · Chrome 116+ · Manifest V3 · MIT License
 
-**[⬇️ 下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)**（约 2.5 MB，无需构建，解压即用）
+**[⬇️ 下载 v1.2.0 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.2.0.zip)**（约 2.5 MB，无需构建，解压即用）
 
-[产品说明](docs/PRODUCT.md) · [安装说明](docs/INSTALL.md) · [使用说明](docs/USAGE.md) · [技术架构](docs/ARCHITECTURE.md) · [隐私说明](docs/PRIVACY.md) · [更新日志](CHANGELOG.md)
+[产品说明](docs/PRODUCT.md) · [安装说明](docs/INSTALL.md) · [使用说明](docs/USAGE.md) · [本地自建服务](docs/SELF_HOSTING.md) · [技术架构](docs/ARCHITECTURE.md) · [隐私说明](docs/PRIVACY.md) · [更新日志](CHANGELOG.md)
 
 ![侧边栏解析效果](docs/screenshots/sidepanel-answer.png)
 
@@ -34,21 +34,33 @@ AI 刷题助手把这个流程压缩成一次点击：
 - **选中文字优先**：选中题干后解析，会把选中内容作为当前题目优先参考。
 - **流式解析 + 连续追问**：答案、解题思路、逐项排除一次生成，追问会保留题目和之前的回答。
 - **多模型配置**：支持 OpenAI 兼容接口、Anthropic Messages、本地 Ollama 和任意自定义 Base URL。
+- **邀请码模式**：管理员在本地或服务器上运行 Node 服务；用户只填服务地址和邀请码，模型 Key 留在服务端，支持设备绑定、每日请求/token 额度、邀请码撤销。
 - **公式与排版**：内置 KaTeX 本地渲染 LaTeX 公式；答案高亮框、小节标题、列表、表格、代码块都做了适配。
-- **隐私优先**：无中转服务器、无统计上报，API Key 只保存在本机，解析请求直接发给你配置的模型服务。
+- **隐私优先**：没有官方服务器、没有统计上报；普通模式直连你的模型，邀请码模式只经过管理员自建的服务。
 
 ## 下载即用（ZIP）
 
-1. 点击 **[下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)** 并解压。
+1. 点击 **[下载 v1.2.0 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.2.0.zip)** 并解压。
 2. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
-3. 点「加载已解压的扩展程序」，选择解压后**包含 `manifest.json`** 的文件夹（例如 `ai-question-helper-1.1.1`）。
+3. 点「加载已解压的扩展程序」，选择解压后**包含 `manifest.json`** 的文件夹（例如 `ai-question-helper-1.2.0`）。
 4. 刷新已打开的答题页面，点右下角「AI 解析」即可开始。
 
-首次使用先在侧边栏配置模型：点齿轮或「管理模型」→ 选服务商预设 → 填模型 ID 和 API Key → 需要视觉能力时勾选「支持图片」→ 点「测试连接」→ 保存。
+安装后有两种用法：**有邀请码**就直接在侧边栏点「使用邀请码」；**没有邀请码**就在「管理模型」里填自己的模型 API Key。
 
 详细步骤、更新和排错见 [安装说明](docs/INSTALL.md)。
 
 ## 第一次配置
+
+### 方式 A：用邀请码（管理员先自建服务）
+
+1. 管理员按 [本地自建邀请码服务](docs/SELF_HOSTING.md) 启动 Node 服务，生成邀请码；
+2. 用户在侧边栏点「使用邀请码」（已配置过自有模型时，入口在「管理模型」页顶部）；
+3. 填服务地址和邀请码 →「激活并开始使用」；
+4. 激活后侧边栏顶部会显示「邀请码服务 · 模型名」，直接点「解析当前题」即可。
+
+邀请码模式由服务端统一管理模型 Key、设备绑定、每日请求/token 额度和撤销；扩展里不保存模型 Key。
+
+### 方式 B：自己的模型 API
 
 配置入口：在侧边栏点齿轮或「管理模型」→ 选择服务商预设 → 填模型 ID 和 API Key → 如果模型支持图片，勾选「支持图片」→ 点「测试连接」→ 保存。
 
@@ -105,6 +117,8 @@ content/extractor.js    通用可见文字提取与页面题型判断
 content/content.js      页面悬浮按钮、选中文字、消息桥接
 sidepanel.html/css/js   刷题侧边栏：解析、追问、模型切换、会话保存
 options.html/css/js     模型配置页
+invite.html/css/js      邀请码激活与托管服务状态页
+server/                 邀请码 + 模型代理服务（Node + SQLite，自建）
 shared/providers.js     模型协议、请求构造、SSE 解析
 shared/prompts.js       解析与追问提示词
 shared/markdown.js      Markdown + LaTeX 渲染
@@ -118,23 +132,24 @@ docs/                   产品、安装、使用、架构、隐私文档与截�
 普通使用不需要构建，也不需要安装依赖。
 
 ```bash
-# Node 20+
-npm test                 # 11 个协议/解析/SSE 单元测试
+# Node 24+（邀请码服务使用内置 node:sqlite）
+npm test                 # 12 项：协议/SSE 单元测试 + 邀请码服务集成测试
 
 # 可选：端到端测试，使用本地假题库和假模型，不消耗真实额度
 npm install
 npx playwright-core install chromium
-npm run test:e2e
+npm run test:e2e          # 普通模型模式（15 项）
+npm run test:e2e:managed  # 邀请码托管模式（7 项）
 ```
 
-端到端测试会：在临时 Chromium 配置里加载扩展，配置并测试假模型，验证页面读题、截图压缩、LaTeX 渲染、流式解析、追问、模型切换，以及从页面悬浮按钮打开真实 Chrome 侧边栏。它不会触碰你的日常 Chrome 配置或真实 API Key。
+端到端测试会在临时 Chromium 配置里加载扩展，验证普通模型和邀请码托管两条链路：页面读题、截图压缩、LaTeX 渲染、流式解析、追问、模型切换，以及从页面悬浮按钮打开真实 Chrome 侧边栏。它不会触碰你的日常 Chrome 配置或真实 API Key。
 
 更详细的开发说明见 [CONTRIBUTING.md](CONTRIBUTING.md)，架构说明见 [技术架构](docs/ARCHITECTURE.md)。
 
 ## 隐私与安全
 
-- 无服务器、无遥测；解析时页面文字、截图和追问只发送到你配置的模型接口。
-- API Key 存在 `chrome.storage.local`，不会进入页面 DOM，也不会随页面文字一起发送给模型。
+- 没有官方服务器、没有遥测。普通模式把页面文字、截图和追问直接发送到你配置的模型接口；邀请码模式发送到你或邀请人自建的服务端，再由该服务转发给上游模型。
+- 普通模式的 API Key 存在 `chrome.storage.local`；邀请码模式由服务端保存模型 Key，扩展只保存设备凭证，不会接触模型 Key。
 - 扩展需要「读取和更改所有网站上的数据」权限，用于通用读题和请求自定义模型接口；代码全部开源可审查。
 
 完整说明见 [隐私说明](docs/PRIVACY.md) 和 [安全策略](SECURITY.md)。
@@ -144,6 +159,7 @@ npm run test:e2e
 - [产品说明](docs/PRODUCT.md)：背景、定位、功能范围、用户流程与边界
 - [安装说明](docs/INSTALL.md)：安装、更新、模型配置、权限与排错
 - [使用说明](docs/USAGE.md)：三种入口、追问、切换模型、读题规则和已知边界
+- [本地自建邀请码服务](docs/SELF_HOSTING.md)：部署、生成/撤销邀请码、额度、局域网和公网使用
 - [技术架构](docs/ARCHITECTURE.md)：组件、数据流、协议、存储与测试
 - [隐私说明](docs/PRIVACY.md)：数据流向、存储位置和用户控制
 - [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [更新日志](CHANGELOG.md)

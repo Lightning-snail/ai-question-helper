@@ -1,4 +1,5 @@
 import {
+  MANAGED_KEY,
   SETTINGS_KEY,
   THREAD_PREFIX,
   normalizeSettings,
@@ -19,6 +20,7 @@ const els = {
   manageModelsBtn: $('manageModelsBtn'),
   noModelBanner: $('noModelBanner'),
   configureBtn: $('configureBtn'),
+  useInviteBtn: $('useInviteBtn'),
   progressLine: $('progressLine'),
   progressText: $('progressText'),
   globalNotice: $('globalNotice'),
@@ -52,6 +54,7 @@ const fixedTabId = (() => {
 
 const state = {
   settings: { profiles: [], activeId: null },
+  managed: null,
   tabId: fixedTabId,
   thread: null,
   stream: null,
@@ -74,6 +77,20 @@ function getActiveProfile() {
     state.settings.profiles[0] ||
     null
   );
+}
+
+function isManagedMode() {
+  return Boolean(state.managed?.baseUrl && state.managed?.upstream);
+}
+
+function currentModelLabel() {
+  if (isManagedMode()) return state.managed.upstream?.name || '托管模型';
+  return getActiveProfile()?.name || '';
+}
+
+function isVisionActive() {
+  if (isManagedMode()) return Boolean(state.managed.upstream?.vision);
+  return Boolean(getActiveProfile()?.vision);
 }
 
 function showToast(message, duration = 1800) {
@@ -103,6 +120,10 @@ function openOptions() {
   chrome.runtime.openOptionsPage().catch(() => {});
 }
 
+function openInvite() {
+  chrome.tabs.create({ url: chrome.runtime.getURL('invite.html') }).catch(() => {});
+}
+
 async function getActiveTabId() {
   if (fixedTabId) return fixedTabId;
   try {
@@ -120,16 +141,35 @@ async function getActiveTabId() {
 }
 
 function rebuildModelOptions() {
-  const signature = JSON.stringify(
-    state.settings.profiles.map((p) => [p.id, p.name, p.model, p.vision]),
-  );
+  const managed = isManagedMode();
+  const signature = JSON.stringify({
+    managed: managed
+      ? [
+          state.managed.upstream?.name,
+          state.managed.upstream?.model,
+          state.managed.upstream?.vision,
+        ]
+      : null,
+    profiles: state.settings.profiles.map((p) => [p.id, p.name, p.model, p.vision]),
+  });
   const activeId = state.settings.activeId || '';
   if (signature === state.modelSignature) {
-    if (els.modelSelect.value !== activeId) els.modelSelect.value = activeId;
+    const expected = managed ? 'managed' : activeId;
+    if (els.modelSelect.value !== expected) els.modelSelect.value = expected;
     return;
   }
   state.modelSignature = signature;
   els.modelSelect.replaceChildren();
+  if (managed) {
+    const option = document.createElement('option');
+    option.value = 'managed';
+    option.textContent = `邀请码服务 · ${state.managed.upstream?.name || '托管模型'}${
+      state.managed.upstream?.vision ? ' · 视觉' : ''
+    }`;
+    els.modelSelect.appendChild(option);
+    els.modelSelect.value = 'managed';
+    return;
+  }
   if (state.settings.profiles.length === 0) {
     const option = document.createElement('option');
     option.value = '';
@@ -149,17 +189,20 @@ function rebuildModelOptions() {
 
 function updateModelUI() {
   rebuildModelOptions();
+  const managed = isManagedMode();
   const hasProfiles = state.settings.profiles.length > 0;
-  els.modelSelect.disabled = !hasProfiles;
-  els.noModelBanner.hidden = hasProfiles;
-  if (hasProfiles && els.globalNoticeText.textContent.startsWith('还没有')) hideNotice();
+  const hasAccess = managed || hasProfiles;
+  els.modelSelect.disabled = managed ? true : !hasProfiles;
+  els.noModelBanner.hidden = hasAccess;
+  els.manageModelsBtn.textContent = managed ? '邀请码' : '管理模型';
+  if (hasAccess && els.globalNoticeText.textContent.startsWith('还没有')) hideNotice();
   updateAnalyzeButtons();
   updateComposerState();
   if (state.thread) renderCaptureCard();
 }
 
 function updateAnalyzeButtons() {
-  const disabled = state.busyCapture || !getActiveProfile();
+  const disabled = state.busyCapture || !(isManagedMode() || getActiveProfile());
   els.analyzeWelcomeBtn.disabled = disabled;
   els.reanalyzeBtn.disabled = disabled;
 }
@@ -169,6 +212,12 @@ async function reloadSettings() {
   if (response?.ok) {
     state.settings = response.settings;
   }
+  updateModelUI();
+}
+
+async function reloadManagedStatus() {
+  const response = await chrome.runtime.sendMessage({ type: 'KG_GET_MANAGED_STATUS' });
+  state.managed = response?.ok ? response.managed : null;
   updateModelUI();
 }
 
@@ -211,7 +260,6 @@ function makeAssistantMessage(modelLabel) {
 }
 
 function newThread(capture) {
-  const profile = getActiveProfile();
   const userMessage = {
     id: randomId(),
     role: 'user',
@@ -219,7 +267,7 @@ function newThread(capture) {
     displayText: '请解析当前题目',
     images: capture.image ? [capture.image] : [],
   };
-  const assistant = makeAssistantMessage(profile?.name || '');
+  const assistant = makeAssistantMessage(currentModelLabel());
   return {
     tabId: state.tabId,
     capture,
@@ -299,9 +347,9 @@ function renderCaptureCard() {
     // no hostname chip
   }
   meta.push(chip(`已读取 ${nf.format(capture.text?.length || 0)} 字`));
-  const currentProfile = getActiveProfile();
+  const visionActive = isVisionActive();
   if (capture.image) {
-    if (currentProfile?.vision) meta.push(chip('含当前画面截图', 'accent'));
+    if (visionActive) meta.push(chip('含当前画面截图', 'accent'));
     else meta.push(chip('当前模型不发送截图', 'warn'));
   } else if (capture.screenshotError) {
     meta.push(chip('画面截取失败', 'warn'));
@@ -315,7 +363,7 @@ function renderCaptureCard() {
   let preview = '';
   if (capture.selection) preview = `已选：${capture.selection}`;
   else if (capture.text) preview = capture.text;
-  else preview = currentProfile?.vision ? '没有提取到文字，本次将使用当前画面截图。' : '没有提取到文字。';
+  else preview = visionActive ? '没有提取到文字，本次将使用当前画面截图。' : '没有提取到文字。';
   if (preview.length > 240) preview = `${preview.slice(0, 240)}…`;
   els.contextPreview.textContent = preview;
   els.contextPreview.title = preview;
@@ -582,16 +630,21 @@ function handleStreamMessage(stream, message) {
 }
 
 async function requestAssistantResponse(assistantMsg) {
+  const managed = isManagedMode();
   const profile = getActiveProfile();
-  if (!profile) {
-    assistantMsg.error = '还没有可用的模型配置。请先到“管理模型”里配置并选中一个模型。';
+  if (!managed && !profile) {
+    assistantMsg.error =
+      '还没有可用的模型。请先使用邀请码，或到“管理模型”里配置自己的模型。';
     assistantMsg.failed = true;
     assistantMsg.streaming = false;
     refreshAssistantNode(assistantMsg);
     return;
   }
 
-  const apiMessages = getThreadMessagesForApi(assistantMsg.id);
+  let apiMessages = getThreadMessagesForApi(assistantMsg.id);
+  if (managed && !state.managed.upstream?.vision) {
+    apiMessages = apiMessages.map((message) => ({ ...message, images: [] }));
+  }
   const requestId = randomId();
   const port = chrome.runtime.connect({ name: 'kg-chat' });
   const stream = {
@@ -605,7 +658,7 @@ async function requestAssistantResponse(assistantMsg) {
   assistantMsg.error = '';
   assistantMsg.aborted = false;
   assistantMsg.failed = false;
-  assistantMsg.modelLabel = profile.name || profile.model;
+  assistantMsg.modelLabel = currentModelLabel();
   state.stream = stream;
   updateComposerState();
   refreshAssistantNode(assistantMsg);
@@ -634,13 +687,23 @@ async function requestAssistantResponse(assistantMsg) {
     saveThread();
   });
 
-  port.postMessage({
-    type: 'start',
-    requestId,
-    profileId: profile.id,
-    system: buildSystemPrompt(profile.extraInstructions),
-    messages: apiMessages,
-  });
+  port.postMessage(
+    managed
+      ? {
+          type: 'start',
+          requestId,
+          mode: 'managed',
+          system: buildSystemPrompt(''),
+          messages: apiMessages,
+        }
+      : {
+          type: 'start',
+          requestId,
+          profileId: profile.id,
+          system: buildSystemPrompt(profile.extraInstructions),
+          messages: apiMessages,
+        },
+  );
 }
 
 function stopStreaming() {
@@ -665,9 +728,8 @@ function sendFollowUp() {
   if (state.stream || !state.thread) return;
   const text = els.questionInput.value.trim();
   if (!text) return;
-  if (!getActiveProfile()) {
-    showNotice('还没有可用的模型配置，请先配置模型。');
-    openOptions();
+  if (!isManagedMode() && !getActiveProfile()) {
+    showNotice('还没有可用的模型。请先使用邀请码，或配置自己的模型。');
     return;
   }
   const user = {
@@ -676,7 +738,7 @@ function sendFollowUp() {
     text,
     displayText: text,
   };
-  const assistant = makeAssistantMessage(getActiveProfile().name || '');
+  const assistant = makeAssistantMessage(currentModelLabel());
   state.thread.messages.push(user, assistant);
   els.questionInput.value = '';
   autosizeInput();
@@ -693,7 +755,7 @@ function retryAssistant(msgId) {
   if (msg.role !== 'assistant' || !(msg.failed || msg.aborted)) return;
   if (index !== state.thread.messages.length - 1) return;
   state.thread.messages.splice(index, 1);
-  const assistant = makeAssistantMessage(getActiveProfile()?.name || '');
+  const assistant = makeAssistantMessage(currentModelLabel());
   state.thread.messages.push(assistant);
   renderMessages();
   requestAssistantResponse(assistant);
@@ -719,8 +781,8 @@ async function startCaptureAndAnalyze({ onlyIfPending = false } = {}) {
     if (onlyIfPending && !pendingResponse?.pending) return;
 
     const profile = getActiveProfile();
-    if (!profile) {
-      showNotice('还没有可用的模型配置。请先点“管理模型”或下方按钮完成配置。');
+    if (!isManagedMode() && !profile) {
+      showNotice('还没有可用的模型。请先点“使用邀请码”，或配置自己的模型。');
       return;
     }
 
@@ -743,7 +805,7 @@ async function startCaptureAndAnalyze({ onlyIfPending = false } = {}) {
       showNotice('这个页面没有读取到文字或画面。请把题目滚动到屏幕中再试。');
       return;
     }
-    if (!capture.text && !profile.vision) {
+    if (!capture.text && !isVisionActive()) {
       showNotice('没有提取到可见文字，而当前模型是纯文字模型。请换用支持图片的视觉模型，或把题目滚动到屏幕中再试。');
       return;
     }
@@ -794,9 +856,16 @@ async function switchTab(tabId) {
 }
 
 function addCommonListeners() {
-  els.settingsBtn.addEventListener('click', openOptions);
-  els.manageModelsBtn.addEventListener('click', openOptions);
+  els.settingsBtn.addEventListener('click', () => {
+    if (isManagedMode()) openInvite();
+    else openOptions();
+  });
+  els.manageModelsBtn.addEventListener('click', () => {
+    if (isManagedMode()) openInvite();
+    else openOptions();
+  });
   els.configureBtn.addEventListener('click', openOptions);
+  els.useInviteBtn.addEventListener('click', openInvite);
   els.noticeCloseBtn.addEventListener('click', hideNotice);
   els.analyzeWelcomeBtn.addEventListener('click', () => startCaptureAndAnalyze());
   els.reanalyzeBtn.addEventListener('click', () => startCaptureAndAnalyze());
@@ -806,7 +875,7 @@ function addCommonListeners() {
 
   els.modelSelect.addEventListener('change', async () => {
     const id = els.modelSelect.value;
-    if (!id) return;
+    if (!id || id === 'managed') return;
     const response = await chrome.runtime.sendMessage({ type: 'KG_SET_ACTIVE', profileId: id });
     if (response?.ok) {
       state.settings = response.settings;
@@ -851,6 +920,9 @@ function addCommonListeners() {
     if (areaName === 'local' && changes[SETTINGS_KEY]) {
       applySettingsFromStorage(changes[SETTINGS_KEY].newValue);
     }
+    if (areaName === 'local' && changes[MANAGED_KEY]) {
+      reloadManagedStatus().catch(() => {});
+    }
   });
 
   chrome.runtime.onMessage.addListener((message) => {
@@ -876,6 +948,7 @@ async function init() {
   els.questionInput.placeholder = FOLLOW_UP_HINT;
   addCommonListeners();
   await reloadSettings();
+  await reloadManagedStatus();
   state.tabId = await getActiveTabId();
   await loadThreadForTab(state.tabId);
   renderThreadState();

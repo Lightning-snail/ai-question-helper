@@ -1,0 +1,24 @@
+{
+  "host": "127.0.0.1",
+  "port": 8787,
+  "dbFile": "server/data/invite.sqlite",
+  "timezone": "Asia/Shanghai",
+  "upstream": {
+    "name": "DeepSeek",
+    "protocol": "openai",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "apiKey": "sk-REPLACE_ME",
+    "vision": false,
+    "maxTokens": 4096
+  },
+  "limits": {
+    "dailyRequests": 80,
+    "dailyTokens": 200000,
+    "tokenTtlDays": 30,
+    "inviteDefaultDays": 30,
+    "inviteDefaultMaxUses": 1,
+    "maxBodyBytes": 12582912,
+    "upstreamTimeoutMs": 300000
+  }
+}

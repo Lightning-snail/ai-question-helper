@@ -5,7 +5,7 @@
 ## 开发环境
 
 - Chrome 116+
-- Node.js 20+（只用于测试与语法检查）
+- Node.js 24+（邀请码服务、测试与语法检查）
 
 加载开发版本：
 
@@ -16,11 +16,11 @@
 ## 运行检查
 
 ```bash
-# 11 项单元测试：协议请求、SSE 分块、配置归一化、脱敏等
+# 12 项测试：协议/SSE、配置归一化、脱敏、邀请码服务激活/代理/额度
 npm test
 
 # 语法检查
-for f in background.js sidepanel.js options.js shared/*.js content/*.js; do
+for f in background.js sidepanel.js options.js invite.js shared/*.js content/*.js server/*.mjs; do
   node --check "$f" || exit 1
 done
 ```
@@ -31,6 +31,7 @@ done
 npm install
 npx playwright-core install chromium
 npm run test:e2e
+npm run test:e2e:managed
 ```
 
 如果已经单独安装了 `playwright-core`，也可以用环境变量指定：
@@ -39,7 +40,7 @@ npm run test:e2e
 PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs npm run test:e2e
 ```
 
-端到端测试使用临时 Chromium 配置、本地假题库和本地 HTTP mock 模型；它不读取你的 Chrome 配置。
+端到端测试使用临时 Chromium 配置、本地假题库和本地 HTTP mock 模型；它不读取你的 Chrome 配置。`test:e2e:managed` 还会启动本地邀请码服务和 mock 上游，验证邀请码激活、服务端代理、每日额度和追问上下文。
 
 ## 代码约定
 
@@ -47,6 +48,7 @@ PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs npm run test:e2e
 - 不加载远程脚本、远程 CSS 或远程字体。第三方前端库必须放到 `vendor/` 并在 README 列出许可证。
 - 模型输出按**不可信文本**处理：不要将模型内容或网页内容拼进 `innerHTML`。
 - API Key 只在 Worker 与设置页读取，不发给内容脚本或页面 DOM。
+- 邀请码模式的模型 Key 只放服务端 `server/config.json` 或环境变量；不要提交 `server/config.json`、`server/data/`。
 - 新权限必须有明确用途，并同步更新安装说明、隐私说明和 README。
 - 改动分享行为或模型协议时，更新 `shared/providers.js`、测试和 `CHANGELOG.md`。
 - 用户可见的文案保持简体中文，代码注释使用中文或英文均可。

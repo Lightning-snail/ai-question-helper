@@ -1,4 +1,6 @@
 import {
+  INSTALL_ID_KEY,
+  MANAGED_KEY,
   PENDING_PREFIX,
   SETTINGS_KEY,
   SSEParser,
@@ -48,6 +50,165 @@ function friendlyFetchError(error) {
 async function loadSettings() {
   const raw = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
   return normalizeSettings(raw);
+}
+
+async function loadManaged() {
+  const raw = (await chrome.storage.local.get(MANAGED_KEY))[MANAGED_KEY];
+  if (!raw || typeof raw !== 'object' || !raw.token || !raw.baseUrl) return null;
+  return raw;
+}
+
+function managedUpstream(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  return {
+    name: String(source.name || source.model || '托管模型').slice(0, 80),
+    model: String(source.model || '').slice(0, 200),
+    vision: Boolean(source.vision),
+    maxTokens: Number(source.maxTokens) || 4096,
+  };
+}
+
+function managedLimits(raw) {
+  return {
+    dailyRequests: Number(raw?.dailyRequests) || 0,
+    dailyTokens: Number(raw?.dailyTokens) || 0,
+  };
+}
+
+function publicManaged(managed) {
+  if (!managed) return null;
+  return {
+    baseUrl: managed.baseUrl,
+    codeLabel: managed.codeLabel || '',
+    activatedAt: managed.activatedAt || null,
+    expiresAt: managed.expiresAt || null,
+    codeExpiresAt: managed.codeExpiresAt || null,
+    upstream: managedUpstream(managed.upstream),
+    limits: managedLimits(managed.limits),
+  };
+}
+
+function normalizeServerBase(input) {
+  let value = String(input || '').trim();
+  if (!value) throw new Error('请填写邀请码服务地址。');
+  if (!/^https?:\/\//i.test(value)) value = `http://${value}`;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('邀请码服务地址格式不正确。');
+  }
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw new Error('邀请码服务地址只支持 http 或 https。');
+  }
+  if (url.username || url.password) {
+    throw new Error('邀请码服务地址不能包含用户名或密码。');
+  }
+  let pathname = url.pathname.replace(/\/+$/, '');
+  if (pathname.endsWith('/api')) pathname = pathname.slice(0, -4);
+  return `${url.origin}${pathname}`;
+}
+
+async function getInstallId() {
+  const current = (await chrome.storage.local.get(INSTALL_ID_KEY))[INSTALL_ID_KEY];
+  if (typeof current === 'string' && current.length >= 8) return current;
+  const id = crypto.randomUUID();
+  await chrome.storage.local.set({ [INSTALL_ID_KEY]: id });
+  return id;
+}
+
+function friendlyManagedFetchError(error) {
+  const msg = String(error?.message || error || '未知错误');
+  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+    return '无法连接到邀请码服务：请确认本地服务已启动、服务地址和端口正确，手机与电脑在同一网络。';
+  }
+  if (/AbortError|aborted|timeout/i.test(msg)) return '邀请码服务响应超时，请稍后重试。';
+  return msg;
+}
+
+async function fetchManagedJson(url, options = {}, timeoutMs = 15_000) {
+  const response = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const raw = await response.text();
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    // handled below with the raw text
+  }
+  if (!response.ok || !data?.ok) {
+    const reason =
+      data?.error?.message ||
+      data?.error ||
+      errorMessageFromResponse(raw) ||
+      `HTTP ${response.status}`;
+    const error = new Error(String(reason));
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function activateManaged(baseUrlInput, codeInput) {
+  const baseUrl = normalizeServerBase(baseUrlInput);
+  const code = String(codeInput || '').trim();
+  if (!code) throw new Error('请填写邀请码。');
+  const installId = await getInstallId();
+  let data;
+  try {
+    data = await fetchManagedJson(
+      `${baseUrl}/api/activate`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code, installId }),
+      },
+      20_000,
+    );
+  } catch (error) {
+    throw new Error(friendlyManagedFetchError(error));
+  }
+  const managed = {
+    enabled: true,
+    baseUrl,
+    token: String(data.token),
+    installId,
+    activatedAt: Date.now(),
+    expiresAt: Number(data.expiresAt) || null,
+    codeExpiresAt: data.codeExpiresAt ? Number(data.codeExpiresAt) : null,
+    codeLabel: String(data.codeLabel || ''),
+    upstream: managedUpstream(data.upstream),
+    limits: managedLimits(data.limits),
+  };
+  await chrome.storage.local.set({ [MANAGED_KEY]: managed });
+  return publicManaged(managed);
+}
+
+async function getManagedMe() {
+  const managed = await loadManaged();
+  if (!managed) throw new Error('还没有激活邀请码服务。');
+  let data;
+  try {
+    data = await fetchManagedJson(
+      `${managed.baseUrl}/api/me`,
+      { headers: { authorization: `Bearer ${managed.token}` } },
+      15_000,
+    );
+  } catch (error) {
+    throw new Error(friendlyManagedFetchError(error));
+  }
+  const next = {
+    ...managed,
+    expiresAt: Number(data.expiresAt) || managed.expiresAt || null,
+    codeExpiresAt: data.codeExpiresAt ? Number(data.codeExpiresAt) : managed.codeExpiresAt || null,
+    codeLabel: String(data.codeLabel || managed.codeLabel || ''),
+    upstream: managedUpstream(data.upstream || managed.upstream),
+    limits: managedLimits(data.limits || managed.limits),
+  };
+  await chrome.storage.local.set({ [MANAGED_KEY]: next });
+  return { ...data, managed: publicManaged(next) };
 }
 
 async function handlePageButton(sender) {
@@ -236,6 +397,120 @@ async function readEventStream(response, protocol, onEvent) {
   consume(parser.flush());
 
   return { sawDone, sawError, finished };
+}
+
+async function readManagedEventStream(response, onEvent) {
+  const parser = new SSEParser();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let sawDone = false;
+  let sawError = false;
+
+  const consume = (events) => {
+    for (const envelope of events) {
+      const data = String(envelope.data || '').trim();
+      if (!data) continue;
+      if (data === '[DONE]') {
+        sawDone = true;
+        continue;
+      }
+      let payload;
+      try {
+        payload = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (!payload || typeof payload !== 'object') continue;
+      if (payload.type === 'error') sawError = true;
+      onEvent(payload);
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    consume(parser.feed(decoder.decode(value, { stream: true })));
+    if (sawError) break;
+  }
+  consume(parser.feed(decoder.decode()));
+  consume(parser.flush());
+  return { sawDone, sawError };
+}
+
+async function runManagedChatPort(port, startMessage, requestId) {
+  const controller = new AbortController();
+  port.__kgAbort = () => controller.abort();
+  const signal = controller.signal;
+
+  try {
+    const managed = await loadManaged();
+    if (!managed) {
+      throw new Error('还没有激活邀请码服务，请先点「使用邀请码」完成激活。');
+    }
+
+    const vision = Boolean(managed.upstream?.vision);
+    const messages = (startMessage.messages || []).map((message) => ({
+      role: message.role === 'assistant' ? 'assistant' : 'user',
+      text: message.text || '',
+      images: vision && Array.isArray(message.images) ? message.images : [],
+    }));
+
+    if (signal.aborted) {
+      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
+      return;
+    }
+    postToPort(port, { type: 'state', requestId, state: 'connecting' });
+
+    const response = await fetch(`${managed.baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${managed.token}`,
+      },
+      body: JSON.stringify({
+        system: startMessage.system || '',
+        messages,
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`请求失败（HTTP ${response.status}）：${errorMessageFromResponse(text)}`);
+    }
+    if (!response.body) throw new Error('邀请码服务没有返回内容。');
+
+    postToPort(port, { type: 'state', requestId, state: 'streaming' });
+    let usage = { inputTokens: 0, outputTokens: 0 };
+    let failed = false;
+    const onEvent = (event) => {
+      if (event.type === 'usage') usage = addUsage(usage, event.usage);
+      if (event.type === 'error') failed = true;
+      postToPort(port, { type: 'event', requestId, event });
+    };
+
+    const result = await readManagedEventStream(response, onEvent);
+    if (result.sawError) failed = true;
+    if (signal.aborted) {
+      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
+    } else {
+      postToPort(port, { type: 'done', requestId, usage, failed });
+    }
+  } catch (error) {
+    if (signal.aborted || error?.name === 'AbortError') {
+      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
+      postToPort(port, { type: 'done', requestId, aborted: true });
+    } else {
+      postToPort(port, {
+        type: 'error',
+        requestId,
+        message: friendlyManagedFetchError(error),
+      });
+      postToPort(port, { type: 'done', requestId, failed: true });
+    }
+  } finally {
+    port.__kgAbort = null;
+  }
 }
 
 async function runChatPort(port, startMessage, requestId) {
@@ -437,6 +712,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'KG_GET_MANAGED_STATUS') {
+    loadManaged()
+      .then((managed) => sendResponse({ ok: true, managed: publicManaged(managed) }))
+      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
+    return true;
+  }
+
+  if (message.type === 'KG_MANAGED_ACTIVATE') {
+    activateManaged(message.baseUrl, message.code)
+      .then((managed) => sendResponse({ ok: true, managed }))
+      .catch((error) => sendResponse({ ok: false, error: friendlyManagedFetchError(error) }));
+    return true;
+  }
+
+  if (message.type === 'KG_MANAGED_ME') {
+    getManagedMe()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: friendlyManagedFetchError(error) }));
+    return true;
+  }
+
+  if (message.type === 'KG_MANAGED_LOGOUT') {
+    chrome.storage.local
+      .remove(MANAGED_KEY)
+      .then(() => sendResponse({ ok: true }))
+      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
+    return true;
+  }
+
   if (message.type === 'KG_CAPTURE_TAB') {
     captureTab(message.tabId, { screenshot: message.screenshot !== false })
       .then(sendResponse)
@@ -458,7 +762,11 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== CHAT_PORT) return;
   port.onMessage.addListener((message) => {
     if (!message || message.type !== 'start') return;
-    runChatPort(port, message, message.requestId);
+    if (message.mode === 'managed') {
+      runManagedChatPort(port, message, message.requestId);
+    } else {
+      runChatPort(port, message, message.requestId);
+    }
   });
   port.onDisconnect.addListener(() => {
     try {

@@ -2,6 +2,23 @@
 
 本项目的显著变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## 1.2.0 - 2026-12-31
+
+### Added
+
+- 邀请码模式：本地可运行的 Node 邀请码服务 + 模型代理（`server/`）。
+- SQLite 邀请码/设备/每日用量表；邀请码哈希存储、设备绑定、有效期、最大激活设备数、每日请求与 token 额度。
+- 邀请码管理 CLI：`create`、`list`、`stats`、`revoke`。
+- 邀请码激活页 `invite.html`：服务地址 + 邀请码激活、状态/用量展示、退出托管服务。
+- 侧边栏托管模式：无本地模型也能使用；顶部显示「邀请码服务 · 模型名」，通过服务端代理解析与追问。
+- `server/config.example.json`、`docs/SELF_HOSTING.md` 和邀请码端到端测试。
+
+### Changed
+
+- 选项页顶部增加「用邀请码接入托管模型」入口。
+- Node 要求提高到 24+（服务端使用内置 `node:sqlite`）；GitHub Actions 也使用 Node 24。
+- 隐私、架构、安装、使用说明和 README 增加邀请码模式说明。
+
 ## 1.1.1 - 2026-12-30
 
 ### Changed

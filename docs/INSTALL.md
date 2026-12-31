@@ -6,20 +6,20 @@
 - 普通 HTTP(S) 网页；Chrome 内置页、扩展商店页等特殊页面不支持。
 - 一个可用的模型服务（例如 DeepSeek、OpenAI、Anthropic、火山方舟、通义千问等），或本地 Ollama。
 
-使用扩展不需要 Node.js、不需要构建、不需要 `npm install`。Node.js 仅在运行测试时需要。
+使用扩展本身不需要 Node.js、不需要构建、不需要 `npm install`。本地邀请码服务需要 Node.js 24+；Node.js 也用于运行测试。
 
 ## 2. 下载 ZIP 安装（推荐）
 
-[⬇️ 下载 v1.1.1 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.1.1.zip)（约 2.5 MB）
+[⬇️ 下载 v1.2.0 ZIP 包](https://github.com/Lightning-snail/ai-question-helper/archive/refs/tags/v1.2.0.zip)（约 2.5 MB）
 
 1. 下载 ZIP 并解压到任意目录。
 2. 打开 `chrome://extensions/`，开启右上角「开发者模式」。
 3. 点击「加载已解压的扩展程序」。
-4. 选择解压后**直接包含 `manifest.json`** 的那一层文件夹（例如 `ai-question-helper-1.1.1`）。
+4. 选择解压后**直接包含 `manifest.json`** 的那一层文件夹（例如 `ai-question-helper-1.2.0`）。
 5. 如果多套了一层目录，请选择里面那层包含 `manifest.json` 的文件夹。
 6. 刷新已打开的答题页面。
 
-> 该 ZIP 是 GitHub 从 `main` 分支生成的源码包，免构建；里面包含完整文档、测试和图标。
+> 该 ZIP 是 GitHub 从 v1.2.0 标签生成的源码包，免构建；里面包含完整文档、测试和图标。
 
 ## 3. 从源码安装
 
@@ -79,6 +79,16 @@ git clone https://github.com/Lightning-snail/ai-question-helper.git
 
 如果 Base URL 已经包含完整的 `/chat/completions` 或 `/messages` 路径，扩展不会再重复拼接。
 
+### 4.3 邀请码模式
+
+如果管理员给了你邀请码，不需要填写 API Key：
+
+1. 在侧边栏点「使用邀请码」（已有自有模型时，入口在「管理模型」页顶部）；
+2. 填管理员提供的服务地址和邀请码；
+3. 激活后，侧边栏顶部会显示「邀请码服务 · 模型名」。
+
+管理员自建服务、生成邀请码和额度控制的方法见 [本地自建邀请码服务](SELF_HOSTING.md)。
+
 ## 5. 更新
 
 如果从 Git 仓库加载：
@@ -106,7 +116,7 @@ git pull
 | `sidePanel` | 在 Chrome 侧边栏展示刷题助手 |
 | `host_permissions: <all_urls>` 与内容脚本匹配 `http://*/*`、`https://*/*` | 在任意答题网页读取当前视口文字、显示页面悬浮按钮、调用你自定义的模型接口 |
 
-安装时 Chrome 会显示「读取和更改所有网站上的数据」。这是通用网页能力的代价，不表示扩展会上传这些数据。扩展没有统计上报，也没有自建服务器。
+安装时 Chrome 会显示「读取和更改所有网站上的数据」。这是通用网页能力的代价，不表示扩展会上传这些数据。项目没有官方服务器和统计上报；邀请码模式连接的是管理员自建的服务端。
 
 ## 8. 常见问题
 

@@ -141,6 +141,26 @@ h1 {
   line-height: 1.75;
 }
 
+.invite-entry {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin: -12px 0 14px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.invite-entry a {
+  color: var(--accent-text);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.invite-entry a:hover {
+  text-decoration: underline;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 292px minmax(0, 1fr);

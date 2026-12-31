@@ -38,10 +38,13 @@
 
       <div id="noModelBanner" class="banner" hidden>
         <div>
-          <strong>还没有配置模型</strong>
-          <p>支持 OpenAI 兼容接口、Anthropic、Ollama 本地模型等。</p>
+          <strong>还没有可用的使用方式</strong>
+          <p>用邀请码接入托管模型，或配置自己的模型 API。</p>
         </div>
-        <button id="configureBtn" class="banner-btn" type="button">去配置</button>
+        <div class="banner-actions">
+          <button id="useInviteBtn" class="banner-btn" type="button">使用邀请码</button>
+          <button id="configureBtn" class="banner-btn banner-btn-secondary" type="button">自己的模型</button>
+        </div>
       </div>
 
       <div id="progressLine" class="progress-line" hidden>
@@ -71,7 +74,7 @@
           <ul class="tips">
             <li><b>第一步</b> 把要问的题滚到屏幕里，确保题干和选项都在当前画面</li>
             <li><b>可选</b> 先用鼠标选中题干，准确性更高</li>
-            <li><b>更准</b> 图形、图表或页面较乱时，在「管理模型」里勾选「支持图片」并选用视觉模型</li>
+            <li><b>更准</b> 图形、图表或页面较乱时，选用支持图片的模型（邀请码模式由管理员配置视觉能力）</li>
           </ul>
         </section>
 
