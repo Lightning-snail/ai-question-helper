@@ -50,10 +50,11 @@ server.listen(config.port, config.host, () => {
   } else if (!['127.0.0.1', 'localhost', '::1'].includes(config.host)) {
     console.log(`  监听地址：http://${config.host}:${config.port}`);
   }
-  console.log(`  上游模型：${config.upstream.name} · ${config.upstream.model}`);
+  console.log(`  可用模型：${config.models.map((model) => model.name).join(' / ')}`);
+  console.log(`  默认模型：${config.defaultModelId}`);
   console.log(`  数据库：${config.dbFile}`);
-  if (!config.upstream.apiKey) {
-    console.log('  提示：upstream.apiKey 为空；若上游不是本地免鉴权服务，请填写。');
+  if (config.models.some((model) => !model.apiKey)) {
+    console.log('  提示：有模型未填写 apiKey；若上游不是本地免鉴权服务，请填写。');
   }
   console.log('\n生成邀请码（另开终端）：');
   console.log('  npm run invite -- create --label "朋友" --days 30 --uses 1\n');

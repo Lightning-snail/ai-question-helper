@@ -67,15 +67,29 @@ test('invite service: activation, device seats, model proxy, quotas and revoke',
   const db = openStore(path.join(tmpDir, 'invite.sqlite'));
   const config = {
     timezone: 'UTC',
-    upstream: {
-      name: 'Mock 上游',
-      protocol: 'openai',
-      baseUrl: `http://127.0.0.1:${upstreamPort}/v1`,
-      model: 'mock-model',
-      apiKey: 'upstream-secret-key',
-      vision: false,
-      maxTokens: 512,
-    },
+    defaultModelId: 'mock-default',
+    models: [
+      {
+        id: 'mock-default',
+        name: 'Mock 默认',
+        protocol: 'openai',
+        baseUrl: `http://127.0.0.1:${upstreamPort}/v1`,
+        model: 'mock-model',
+        apiKey: 'upstream-secret-key',
+        vision: false,
+        maxTokens: 512,
+      },
+      {
+        id: 'mock-vision',
+        name: 'Mock 视觉',
+        protocol: 'openai',
+        baseUrl: `http://127.0.0.1:${upstreamPort}/v1`,
+        model: 'mock-vision-model',
+        apiKey: 'upstream-vision-key',
+        vision: true,
+        maxTokens: 1024,
+      },
+    ],
     limits: {
       dailyRequests: 2,
       dailyTokens: 100_000,
@@ -122,10 +136,15 @@ test('invite service: activation, device seats, model proxy, quotas and revoke',
   const firstData = await first.json();
   assert.equal(firstData.ok, true);
   assert.ok(firstData.token.length > 30);
-  assert.equal(firstData.upstream.model, 'mock-model');
-  assert.equal(firstData.upstream.vision, false);
+  assert.equal(firstData.defaultModelId, 'mock-default');
+  assert.equal(firstData.models.length, 2);
+  assert.equal(firstData.models[0].id, 'mock-default');
+  assert.equal(firstData.models[0].vision, false);
+  assert.equal(firstData.models[1].id, 'mock-vision');
+  assert.equal(firstData.models[1].vision, true);
   assert.equal(firstData.limits.dailyRequests, 2);
   assert.equal(JSON.stringify(firstData).includes('upstream-secret-key'), false);
+  assert.equal(JSON.stringify(firstData).includes('upstream-vision-key'), false);
 
   const sameDevice = await postJson('/api/activate', {
     code: invite.code,
@@ -158,9 +177,12 @@ test('invite service: activation, device seats, model proxy, quotas and revoke',
   assert.equal(me.ok, true);
   assert.equal(me.codeLabel, '测试用户');
   assert.equal(me.usage.requests, 0);
+  assert.equal(me.models.length, 2);
+  assert.equal(me.defaultModelId, 'mock-default');
 
   // ---- model proxy ---------------------------------------------------------
   const chatBody = {
+    modelId: 'mock-default',
     system: 'system prompt',
     messages: [
       {
@@ -193,9 +215,29 @@ test('invite service: activation, device seats, model proxy, quotas and revoke',
   assert.equal(meAfter.usage.outputTokens, 5);
 
   // ---- daily request quota -------------------------------------------------
-  const secondChat = await postJson('/api/chat', chatBody, token);
-  assert.equal(secondChat.status, 200);
-  await secondChat.text();
+  const visionChat = await postJson(
+    '/api/chat',
+    {
+      ...chatBody,
+      modelId: 'mock-vision',
+    },
+    token,
+  );
+  assert.equal(visionChat.status, 200);
+  await visionChat.text();
+  assert.equal(upstreamRequests.length, 2);
+  assert.equal(upstreamRequests[1].authorization, 'Bearer upstream-vision-key');
+  assert.equal(upstreamRequests[1].body.model, 'mock-vision-model');
+  assert.equal(JSON.stringify(upstreamRequests[1].body).includes('image_url'), true);
+
+  const unknownModel = await postJson(
+    '/api/chat',
+    { ...chatBody, modelId: 'no-such-model' },
+    token,
+  );
+  assert.equal(unknownModel.status, 400);
+  assert.equal((await unknownModel.json()).error.code, 'MODEL_NOT_FOUND');
+
   const overQuota = await postJson('/api/chat', chatBody, token);
   assert.equal(overQuota.status, 429);
   assert.equal((await overQuota.json()).error.code, 'DAILY_REQUEST_LIMIT');

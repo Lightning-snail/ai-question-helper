@@ -2,15 +2,8 @@ import {
   INSTALL_ID_KEY,
   MANAGED_KEY,
   PENDING_PREFIX,
-  SETTINGS_KEY,
   SSEParser,
-  buildChatRequest,
   errorMessageFromResponse,
-  normalizeProfile,
-  normalizeSettings,
-  parseStreamPayload,
-  publicSettings,
-  textFromJsonResponse,
 } from './shared/providers.js';
 
 const CHAT_PORT = 'kg-chat';
@@ -40,16 +33,8 @@ function postToPort(port, payload) {
 
 function friendlyFetchError(error) {
   const msg = String(error?.message || error || '未知错误');
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-    return '无法连接到模型服务：请检查 Base URL 是否正确、网络是否可用，以及该服务是否允许扩展直接访问。';
-  }
   if (/AbortError|aborted/i.test(msg)) return '请求已停止';
   return msg;
-}
-
-async function loadSettings() {
-  const raw = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
-  return normalizeSettings(raw);
 }
 
 async function loadManaged() {
@@ -58,14 +43,30 @@ async function loadManaged() {
   return raw;
 }
 
-function managedUpstream(raw) {
-  const source = raw && typeof raw === 'object' ? raw : {};
-  return {
-    name: String(source.name || source.model || '托管模型').slice(0, 80),
-    model: String(source.model || '').slice(0, 200),
-    vision: Boolean(source.vision),
-    maxTokens: Number(source.maxTokens) || 4096,
-  };
+function managedModels(raw) {
+  if (!Array.isArray(raw)) return [];
+  const models = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const id = String(item.id || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    models.push({
+      id: id.slice(0, 100),
+      name: String(item.name || item.model || id).slice(0, 100),
+      model: String(item.model || '').slice(0, 200),
+      vision: Boolean(item.vision),
+      maxTokens: Number(item.maxTokens) || 4096,
+    });
+  }
+  return models;
+}
+
+function pickSelectedModelId(models, preferred, fallback) {
+  if (models.some((model) => model.id === preferred)) return preferred;
+  if (models.some((model) => model.id === fallback)) return fallback;
+  return models[0]?.id || '';
 }
 
 function managedLimits(raw) {
@@ -77,13 +78,23 @@ function managedLimits(raw) {
 
 function publicManaged(managed) {
   if (!managed) return null;
+  const models = managedModels(managed.models);
+  const selectedModelId = pickSelectedModelId(
+    models,
+    managed.selectedModelId,
+    managed.defaultModelId,
+  );
   return {
     baseUrl: managed.baseUrl,
     codeLabel: managed.codeLabel || '',
     activatedAt: managed.activatedAt || null,
     expiresAt: managed.expiresAt || null,
     codeExpiresAt: managed.codeExpiresAt || null,
-    upstream: managedUpstream(managed.upstream),
+    models,
+    defaultModelId: models.some((model) => model.id === managed.defaultModelId)
+      ? managed.defaultModelId
+      : models[0]?.id || '',
+    selectedModelId,
     limits: managedLimits(managed.limits),
   };
 }
@@ -156,6 +167,7 @@ async function activateManaged(baseUrlInput, codeInput) {
   const code = String(codeInput || '').trim();
   if (!code) throw new Error('请填写邀请码。');
   const installId = await getInstallId();
+  const previous = await loadManaged();
   let data;
   try {
     data = await fetchManagedJson(
@@ -170,6 +182,13 @@ async function activateManaged(baseUrlInput, codeInput) {
   } catch (error) {
     throw new Error(friendlyManagedFetchError(error));
   }
+  const models = managedModels(data.models);
+  if (models.length === 0) {
+    throw new Error('邀请码服务没有返回可用模型，请检查服务端 models 配置。');
+  }
+  const defaultModelId = models.some((model) => model.id === data.defaultModelId)
+    ? String(data.defaultModelId)
+    : models[0].id;
   const managed = {
     enabled: true,
     baseUrl,
@@ -179,7 +198,13 @@ async function activateManaged(baseUrlInput, codeInput) {
     expiresAt: Number(data.expiresAt) || null,
     codeExpiresAt: data.codeExpiresAt ? Number(data.codeExpiresAt) : null,
     codeLabel: String(data.codeLabel || ''),
-    upstream: managedUpstream(data.upstream),
+    models,
+    defaultModelId,
+    selectedModelId: pickSelectedModelId(
+      models,
+      previous?.selectedModelId,
+      defaultModelId,
+    ),
     limits: managedLimits(data.limits),
   };
   await chrome.storage.local.set({ [MANAGED_KEY]: managed });
@@ -199,16 +224,36 @@ async function getManagedMe() {
   } catch (error) {
     throw new Error(friendlyManagedFetchError(error));
   }
+  const models = managedModels(data.models || managed.models);
+  const defaultModelId = models.some((model) => model.id === data.defaultModelId)
+    ? String(data.defaultModelId)
+    : models.some((model) => model.id === managed.defaultModelId)
+      ? managed.defaultModelId
+      : models[0]?.id || '';
   const next = {
     ...managed,
     expiresAt: Number(data.expiresAt) || managed.expiresAt || null,
     codeExpiresAt: data.codeExpiresAt ? Number(data.codeExpiresAt) : managed.codeExpiresAt || null,
     codeLabel: String(data.codeLabel || managed.codeLabel || ''),
-    upstream: managedUpstream(data.upstream || managed.upstream),
+    models,
+    defaultModelId,
+    selectedModelId: pickSelectedModelId(models, managed.selectedModelId, defaultModelId),
     limits: managedLimits(data.limits || managed.limits),
   };
   await chrome.storage.local.set({ [MANAGED_KEY]: next });
   return { ...data, managed: publicManaged(next) };
+}
+
+async function setManagedModel(modelId) {
+  const managed = await loadManaged();
+  if (!managed) throw new Error('还没有激活邀请码服务。');
+  const models = managedModels(managed.models);
+  if (!models.some((model) => model.id === modelId)) {
+    throw new Error('这个模型已不在服务端提供的列表中，请刷新模型列表。');
+  }
+  const next = { ...managed, models, selectedModelId: modelId };
+  await chrome.storage.local.set({ [MANAGED_KEY]: next });
+  return publicManaged(next);
 }
 
 async function handlePageButton(sender) {
@@ -353,52 +398,6 @@ function addUsage(total, usage) {
   };
 }
 
-async function readEventStream(response, protocol, onEvent) {
-  const parser = new SSEParser();
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let sawDone = false;
-  let sawError = false;
-  let finished = false;
-
-  const consume = (events) => {
-    for (const envelope of events) {
-      const data = String(envelope.data || '').trim();
-      if (!data) continue;
-      if (data === '[DONE]') {
-        sawDone = true;
-        continue;
-      }
-      let payload;
-      try {
-        payload = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      for (const event of parseStreamPayload(protocol, payload)) {
-        if (event.type === 'error') {
-          sawError = true;
-          onEvent(event);
-        } else {
-          if (event.type === 'finish') finished = true;
-          onEvent(event);
-        }
-      }
-    }
-  };
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    consume(parser.feed(decoder.decode(value, { stream: true })));
-    if (sawError) break;
-  }
-  consume(parser.feed(decoder.decode()));
-  consume(parser.flush());
-
-  return { sawDone, sawError, finished };
-}
-
 async function readManagedEventStream(response, onEvent) {
   const parser = new SSEParser();
   const reader = response.body.getReader();
@@ -448,7 +447,15 @@ async function runManagedChatPort(port, startMessage, requestId) {
       throw new Error('还没有激活邀请码服务，请先点「使用邀请码」完成激活。');
     }
 
-    const vision = Boolean(managed.upstream?.vision);
+    const models = managedModels(managed.models);
+    const selected =
+      models.find((model) => model.id === managed.selectedModelId) ||
+      models.find((model) => model.id === managed.defaultModelId) ||
+      models[0];
+    if (!selected) {
+      throw new Error('服务端没有可用模型，请打开邀请码页刷新模型列表。');
+    }
+    const vision = Boolean(selected.vision);
     const messages = (startMessage.messages || []).map((message) => ({
       role: message.role === 'assistant' ? 'assistant' : 'user',
       text: message.text || '',
@@ -470,6 +477,7 @@ async function runManagedChatPort(port, startMessage, requestId) {
       body: JSON.stringify({
         system: startMessage.system || '',
         messages,
+        modelId: selected.id,
       }),
       signal,
     });
@@ -513,170 +521,6 @@ async function runManagedChatPort(port, startMessage, requestId) {
   }
 }
 
-async function runChatPort(port, startMessage, requestId) {
-  const controller = new AbortController();
-  port.__kgAbort = () => controller.abort();
-  const signal = controller.signal;
-
-  try {
-    const settings = await loadSettings();
-    const profile = settings.profiles.find((p) => p.id === startMessage.profileId);
-    if (!profile) throw new Error('找不到当前模型配置，请点右上角设置重新选择模型。');
-
-    const request = buildChatRequest(profile, {
-      system: startMessage.system || '',
-      messages: startMessage.messages || [],
-      stream: true,
-    });
-
-    if (signal.aborted) {
-      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
-      return;
-    }
-
-    postToPort(port, { type: 'state', requestId, state: 'connecting' });
-
-    const response = await fetch(request.url, {
-      method: 'POST',
-      headers: request.headers,
-      body: JSON.stringify(request.body),
-      signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      const reason = errorMessageFromResponse(text);
-      throw new Error(`请求失败（HTTP ${response.status}）：${reason}`);
-    }
-
-    if (!response.body) throw new Error('模型服务没有返回内容。');
-
-    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
-    let usage = { inputTokens: 0, outputTokens: 0 };
-    let failed = false;
-
-    const onEvent = (event) => {
-      if (event.type === 'usage') usage = addUsage(usage, event.usage);
-      if (event.type === 'error') failed = true;
-      postToPort(port, { type: 'event', requestId, event });
-    };
-
-    if (!contentType.includes('text/event-stream')) {
-      // Some compatible gateways ignore stream:true and return a JSON body.
-      const raw = await response.text();
-      const trimmed = raw.trim();
-      if (trimmed.startsWith('data:')) {
-        const parser = new SSEParser();
-        const envelopes = [...parser.feed(raw + '\n\n'), ...parser.flush()];
-        for (const env of envelopes) {
-          const data = String(env.data || '').trim();
-          if (!data || data === '[DONE]') continue;
-          try {
-            for (const event of parseStreamPayload(request.protocol, JSON.parse(data))) onEvent(event);
-          } catch {
-            // ignore malformed SSE chunk
-          }
-        }
-      } else {
-        let payload;
-        try {
-          payload = JSON.parse(trimmed);
-        } catch {
-          throw new Error(`模型返回了无法解析的内容：${trimmed.slice(0, 300)}`);
-        }
-        if (payload?.error) throw new Error(errorMessageFromResponse(trimmed));
-        if (request.protocol === 'anthropic') {
-          const text = textFromJsonResponse('anthropic', payload);
-          if (text) onEvent({ type: 'text', text });
-          if (payload?.usage) {
-            onEvent({
-              type: 'usage',
-              usage: {
-                inputTokens: Number(payload.usage.input_tokens) || 0,
-                outputTokens: Number(payload.usage.output_tokens) || 0,
-              },
-            });
-          }
-        } else {
-          for (const event of parseStreamPayload('openai', payload)) onEvent(event);
-        }
-      }
-    } else {
-      postToPort(port, { type: 'state', requestId, state: 'streaming' });
-      const result = await readEventStream(response, request.protocol, onEvent);
-      if (result.sawError) failed = true;
-    }
-
-    if (signal.aborted) {
-      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
-    } else if (!failed) {
-      postToPort(port, { type: 'done', requestId, usage });
-    } else {
-      postToPort(port, { type: 'done', requestId, usage, failed: true });
-    }
-  } catch (error) {
-    if (signal.aborted || error?.name === 'AbortError') {
-      postToPort(port, { type: 'event', requestId, event: { type: 'aborted' } });
-      postToPort(port, { type: 'done', requestId, aborted: true });
-    } else {
-      postToPort(port, { type: 'error', requestId, message: friendlyFetchError(error) });
-      postToPort(port, { type: 'done', requestId, failed: true });
-    }
-  } finally {
-    port.__kgAbort = null;
-  }
-}
-
-async function testProfile(profileDraft) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-  try {
-    const profile = normalizeProfile(profileDraft);
-    const request = buildChatRequest(profile, {
-      system: '你是一个连接测试助手。请只回复“连接成功”。',
-      messages: [{ role: 'user', text: '请回复：连接成功' }],
-      stream: false,
-      maxTokens: 256,
-    });
-    request.body.stream = false;
-    if (profile.protocol === 'openai') request.body.max_tokens = 256;
-    else request.body.max_tokens = 256;
-
-    const response = await fetch(request.url, {
-      method: 'POST',
-      headers: request.headers,
-      body: JSON.stringify(request.body),
-      signal: controller.signal,
-    });
-    const raw = await response.text();
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `HTTP ${response.status}：${errorMessageFromResponse(raw)}`,
-      };
-    }
-    let payload;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      return { ok: false, error: `服务没有返回 JSON：${raw.slice(0, 300)}` };
-    }
-    if (payload?.error) {
-      return { ok: false, error: errorMessageFromResponse(raw) };
-    }
-    const reply = textFromJsonResponse(profile.protocol, payload).trim();
-    return {
-      ok: true,
-      reply: reply || '（模型返回成功，但没有文本内容）',
-    };
-  } catch (error) {
-    if (error?.name === 'AbortError') return { ok: false, error: '连接超时（30 秒）' };
-    return { ok: false, error: friendlyFetchError(error) };
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') return false;
 
@@ -692,30 +536,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === 'KG_GET_PUBLIC_SETTINGS') {
-    loadSettings()
-      .then((settings) => sendResponse({ ok: true, settings: publicSettings(settings) }))
-      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
-    return true;
-  }
-
-  if (message.type === 'KG_SET_ACTIVE') {
-    (async () => {
-      const settings = await loadSettings();
-      if (!settings.profiles.some((p) => p.id === message.profileId)) {
-        throw new Error('这个模型配置已经不存在。');
-      }
-      settings.activeId = message.profileId;
-      await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
-      sendResponse({ ok: true, settings: publicSettings(settings) });
-    })().catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
-    return true;
-  }
-
   if (message.type === 'KG_GET_MANAGED_STATUS') {
     loadManaged()
       .then((managed) => sendResponse({ ok: true, managed: publicManaged(managed) }))
-      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
+      .catch((error) => sendResponse({ ok: false, error: friendlyManagedFetchError(error) }));
     return true;
   }
 
@@ -733,23 +557,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'KG_SET_MANAGED_MODEL') {
+    setManagedModel(String(message.modelId || ''))
+      .then((managed) => sendResponse({ ok: true, managed }))
+      .catch((error) => sendResponse({ ok: false, error: friendlyManagedFetchError(error) }));
+    return true;
+  }
+
   if (message.type === 'KG_MANAGED_LOGOUT') {
     chrome.storage.local
       .remove(MANAGED_KEY)
       .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
+      .catch((error) => sendResponse({ ok: false, error: friendlyManagedFetchError(error) }));
     return true;
   }
 
   if (message.type === 'KG_CAPTURE_TAB') {
     captureTab(message.tabId, { screenshot: message.screenshot !== false })
-      .then(sendResponse)
-      .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
-    return true;
-  }
-
-  if (message.type === 'KG_TEST_PROFILE') {
-    testProfile(message.profile)
       .then(sendResponse)
       .catch((error) => sendResponse({ ok: false, error: friendlyFetchError(error) }));
     return true;
@@ -762,11 +586,7 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== CHAT_PORT) return;
   port.onMessage.addListener((message) => {
     if (!message || message.type !== 'start') return;
-    if (message.mode === 'managed') {
-      runManagedChatPort(port, message, message.requestId);
-    } else {
-      runChatPort(port, message, message.requestId);
-    }
+    runManagedChatPort(port, message, message.requestId);
   });
   port.onDisconnect.addListener(() => {
     try {

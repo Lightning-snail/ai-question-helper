@@ -20,7 +20,7 @@
 npm test
 
 # 语法检查
-for f in background.js sidepanel.js options.js invite.js shared/*.js content/*.js server/*.mjs; do
+for f in background.js sidepanel.js invite.js shared/*.js content/*.js server/*.mjs; do
   node --check "$f" || exit 1
 done
 ```
@@ -31,7 +31,6 @@ done
 npm install
 npx playwright-core install chromium
 npm run test:e2e
-npm run test:e2e:managed
 ```
 
 如果已经单独安装了 `playwright-core`，也可以用环境变量指定：
@@ -40,25 +39,24 @@ npm run test:e2e:managed
 PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs npm run test:e2e
 ```
 
-端到端测试使用临时 Chromium 配置、本地假题库和本地 HTTP mock 模型；它不读取你的 Chrome 配置。`test:e2e:managed` 还会启动本地邀请码服务和 mock 上游，验证邀请码激活、服务端代理、每日额度和追问上下文。
+端到端测试使用临时 Chromium 配置、本地假题库、本地邀请码服务和 mock 多模型上游；它不读取你的 Chrome 配置，验证邀请码激活、模型列表/选择、服务端代理、每日额度和追问上下文。
 
 ## 代码约定
 
 - 使用原生 ES Modules 与 Manifest V3，不引入打包器；保持 `chrome://extensions/` 直接可加载。
 - 不加载远程脚本、远程 CSS 或远程字体。第三方前端库必须放到 `vendor/` 并在 README 列出许可证。
 - 模型输出按**不可信文本**处理：不要将模型内容或网页内容拼进 `innerHTML`。
-- API Key 只在 Worker 与设置页读取，不发给内容脚本或页面 DOM。
-- 邀请码模式的模型 Key 只放服务端 `server/config.json` 或环境变量；不要提交 `server/config.json`、`server/data/`。
+- 模型 API Key 只放服务端 `server/config.json` 或环境变量；不要提交 `server/config.json`、`server/data/`，也不要把它放进扩展。
 - 新权限必须有明确用途，并同步更新安装说明、隐私说明和 README。
 - 改动分享行为或模型协议时，更新 `shared/providers.js`、测试和 `CHANGELOG.md`。
 - 用户可见的文案保持简体中文，代码注释使用中文或英文均可。
 
 ## 新模型 / 新协议
 
-1. 在 `shared/providers.js` 增加预设或协议处理；
-2. 确认 `buildChatRequest`、`parseStreamPayload`、`textFromJsonResponse` 的测试覆盖；
-3. 如果支持新协议，更新 `docs/ARCHITECTURE.md` 的请求格式；
-4. 在设置页测试连接，并用 E2E 或手工验证至少一轮解析与追问。
+1. 在服务端 `server/config.json` 的 `models` 增加一项；扩展会自动显示服务端返回的模型列表；
+2. 如果需要支持新的上游协议，在 `shared/providers.js` 增加协议处理并补测试；
+3. 更新 `docs/ARCHITECTURE.md` 的请求格式；
+4. 启动服务端并用 E2E 或手工验证至少一轮解析与追问。
 
 ## 提交 Pull Request
 

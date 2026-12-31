@@ -3,15 +3,29 @@
   "port": 8787,
   "dbFile": "server/data/invite.sqlite",
   "timezone": "Asia/Shanghai",
-  "upstream": {
-    "name": "DeepSeek",
-    "protocol": "openai",
-    "baseUrl": "https://api.deepseek.com/v1",
-    "model": "deepseek-chat",
-    "apiKey": "sk-REPLACE_ME",
-    "vision": false,
-    "maxTokens": 4096
-  },
+  "defaultModelId": "deepseek-chat",
+  "models": [
+    {
+      "id": "deepseek-chat",
+      "name": "DeepSeek 对话",
+      "protocol": "openai",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "model": "deepseek-chat",
+      "apiKey": "sk-REPLACE_ME",
+      "vision": false,
+      "maxTokens": 4096
+    },
+    {
+      "id": "qwen-plus",
+      "name": "通义千问 Plus",
+      "protocol": "openai",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "model": "qwen-plus",
+      "apiKey": "sk-REPLACE_ME",
+      "vision": false,
+      "maxTokens": 4096
+    }
+  ],
   "limits": {
     "dailyRequests": 80,
     "dailyTokens": 200000,

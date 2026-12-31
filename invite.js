@@ -8,7 +8,7 @@ const els = {
   activateMessage: $('activateMessage'),
   statusCard: $('statusCard'),
   statusLabel: $('statusLabel'),
-  statusModel: $('statusModel'),
+  statusModels: $('statusModels'),
   statusExpiry: $('statusExpiry'),
   statusCodeExpiry: $('statusCodeExpiry'),
   statusUsage: $('statusUsage'),
@@ -65,10 +65,12 @@ function setManaged(next) {
   if (!hasManaged) return;
   els.serverUrlInput.value = managed.baseUrl || '';
   els.statusLabel.textContent = managed.codeLabel || '（无标签）';
-  const upstream = managed.upstream || {};
-  els.statusModel.textContent = `${upstream.name || '托管模型'}${
-    upstream.model ? ` · ${upstream.model}` : ''
-  }${upstream.vision ? ' · 视觉' : ''}`;
+  const models = Array.isArray(managed.models) ? managed.models : [];
+  els.statusModels.textContent = models.length
+    ? models
+        .map((model) => `${model.name}${model.vision ? '（视觉）' : ''}`)
+        .join(' · ')
+    : '服务端暂未提供模型';
   els.statusExpiry.textContent = formatDate(managed.expiresAt);
   els.statusCodeExpiry.textContent = formatDate(managed.codeExpiresAt);
   els.statusServer.textContent = managed.baseUrl || '—';
@@ -146,7 +148,7 @@ els.inviteForm.addEventListener('submit', async (event) => {
     showMessage(
       els.activateMessage,
       'success',
-      '邀请码激活成功。回到侧边栏，点「解析当前题」就可以使用托管模型了。',
+      '邀请码激活成功。回到侧边栏，在顶部选择模型后点「解析当前题」即可。',
     );
     showToast('邀请码已激活');
     await refreshUsage();
@@ -172,7 +174,7 @@ els.logoutBtn.addEventListener('click', async () => {
   showMessage(
     els.activateMessage,
     'success',
-    '已退出邀请码服务。可以在侧边栏的「自己的模型」里配置自己的模型 API。',
+    '已退出邀请码服务。请重新激活一个邀请码后继续使用。',
   );
   showToast('已退出邀请码服务');
 });

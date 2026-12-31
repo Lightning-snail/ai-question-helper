@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>邀请码服务 · AI 刷题助手</title>
-    <link rel="stylesheet" href="options.css" />
+    <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="invite.css" />
   </head>
   <body>
@@ -84,8 +84,8 @@
               <dd id="statusLabel">—</dd>
             </div>
             <div>
-              <dt>托管模型</dt>
-              <dd id="statusModel">—</dd>
+              <dt>服务端模型</dt>
+              <dd id="statusModels">—</dd>
             </div>
             <div>
               <dt>设备凭证有效期</dt>
@@ -120,9 +120,9 @@
         <section class="invite-help">
           <strong>这是怎么工作的？</strong>
           <p>
-            扩展只保存一个设备凭证，邀请码和模型 API Key 都保存在邀请人的服务端。侧边栏的解析请求会先到服务端校验邀请码、额度和设备绑定，再由服务端调用上游模型。
+            扩展只保存一个设备凭证，邀请码、模型列表和模型 API Key 都保存在邀请人的服务端。侧边栏的解析请求会先到服务端校验邀请码、额度和设备绑定，再由服务端调用你选择的模型。
           </p>
-          <p>管理员启动和配置服务端的方法见仓库的 <code>docs/SELF_HOSTING.md</code>。</p>
+          <p>服务端配置了哪些模型，侧边栏就显示哪些可选；用户只需要选择模型。管理员配置方法见仓库的 <code>docs/SELF_HOSTING.md</code>。</p>
         </section>
       </main>
     </div>

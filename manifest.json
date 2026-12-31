@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AI 刷题助手",
-  "version": "1.2.0",
-  "description": "一键读取任何答题网页上的当前题目，流式 AI 解析并支持连续追问；可自由配置多种模型接口。",
+  "version": "2.0.0",
+  "description": "通过邀请码接入自建模型服务，一键读取任何答题网页上的当前题目，流式 AI 解析并支持连续追问。",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
@@ -45,6 +45,5 @@
       ],
       "run_at": "document_idle"
     }
-  ],
-  "options_page": "options.html"
+  ]
 }

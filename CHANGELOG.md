@@ -2,6 +2,19 @@
 
 本项目的显著变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## 2.0.0 - 2026-12-31
+
+### Changed
+
+- **破坏性变更**：删除「自己的模型」功能、模型配置页和扩展内 API Key 设置；扩展只使用邀请码服务。
+- 服务端配置从单个 `upstream` 改为 `models` 数组，可配置多个上游模型和 `defaultModelId`。
+- 邀请码激活和 `/api/me` 返回公开模型列表（`id`、`name`、`model`、`vision`、`maxTokens`），不返回 Key 或 Base URL。
+- 扩展侧边栏改为从服务端模型列表渲染下拉框；用户只选择模型，切换模型时保存 `selectedModelId`，解析/追问请求携带 `modelId`。
+- 服务端 `/api/chat` 按 `modelId` 选择对应模型配置、Key、视觉能力和 maxTokens。
+- 删除选项页 `options.html/js/css`；`options.css` 改为基础表单样式 `base.css`，仅供邀请码页复用。
+- 删除本地模型模式端到端测试，统一为邀请码模式端到端测试；服务端集成测试增加多模型选择与未知模型校验。
+- README、安装/使用/产品/架构/隐私/自建服务文档全部改为邀请码 + 服务端模型模式。
+
 ## 1.2.0 - 2026-12-31
 
 ### Added

@@ -18,7 +18,7 @@ jobs:
           node-version: 24
       - name: Syntax check
         run: |
-          for f in background.js sidepanel.js options.js shared/*.js content/*.js; do
+          for f in background.js sidepanel.js invite.js shared/*.js content/*.js server/*.mjs; do
             node --check "$f"
           done
       - name: Unit tests

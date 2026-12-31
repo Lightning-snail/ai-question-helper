@@ -28,13 +28,6 @@ const DEFAULT_DAILY_TOKENS = 200_000;
 const DEFAULT_MAX_BODY_BYTES = 12 * 1024 * 1024;
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 300_000;
 
-function envNumber(env, key, fallback) {
-  const raw = env[key];
-  if (raw === undefined || raw === '') return fallback;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function positiveInt(value, fallback, { min = 1, max = 1_000_000 } = {}) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -49,7 +42,7 @@ export function loadConfig(env = process.env) {
   if (!fs.existsSync(CONFIG_PATH)) {
     throw new Error(
       `找不到服务端配置：${CONFIG_PATH}\n` +
-        `请先执行：cp server/config.example.json server/config.json，再填写 upstream。`,
+        `请先执行：cp server/config.example.json server/config.json，再填写 models。`,
     );
   }
 
@@ -60,27 +53,63 @@ export function loadConfig(env = process.env) {
     throw new Error(`服务端配置不是合法 JSON：${error.message}`);
   }
 
-  const rawUpstream = raw.upstream || {};
-  const protocol = String(
-    env.AIQH_UPSTREAM_PROTOCOL || rawUpstream.protocol || 'openai',
-  ).toLowerCase();
-  if (!['openai', 'anthropic'].includes(protocol)) {
-    throw new Error('upstream.protocol 只能是 "openai" 或 "anthropic"。');
+  let rawModels;
+  if (env.AIQH_MODELS_JSON) {
+    try {
+      rawModels = JSON.parse(env.AIQH_MODELS_JSON);
+    } catch {
+      throw new Error('AIQH_MODELS_JSON 不是合法 JSON 数组。');
+    }
+  } else if (Array.isArray(raw.models)) {
+    rawModels = raw.models;
+  } else if (raw.upstream && typeof raw.upstream === 'object') {
+    // Backward compatibility for a v1.2 single-upstream config.
+    rawModels = [raw.upstream];
+  } else {
+    throw new Error('配置里至少需要一个 models 项（或旧版的 upstream 项）。');
+  }
+  if (!Array.isArray(rawModels) || rawModels.length === 0) {
+    throw new Error('models 必须是非空数组。');
   }
 
-  const baseUrl = String(
-    env.AIQH_UPSTREAM_BASE_URL || rawUpstream.baseUrl || '',
-  ).replace(/\/+$/, '');
-  const model = String(env.AIQH_UPSTREAM_MODEL || rawUpstream.model || '').trim();
-  if (!baseUrl) throw new Error('upstream.baseUrl 不能为空。');
-  if (!model) throw new Error('upstream.model 不能为空。');
+  const models = rawModels.map((rawModel, index) => {
+    const source = rawModel && typeof rawModel === 'object' ? rawModel : {};
+    const protocol = String(source.protocol || 'openai').toLowerCase();
+    if (!['openai', 'anthropic'].includes(protocol)) {
+      throw new Error(`models[${index}].protocol 只能是 "openai" 或 "anthropic"。`);
+    }
+    const id = String(source.id || source.model || `model-${index + 1}`).trim();
+    const upstreamModel = String(source.model || id).trim();
+    const baseUrl = String(source.baseUrl || '').trim().replace(/\/+$/, '');
+    if (!id) throw new Error(`models[${index}].id 不能为空。`);
+    if (!baseUrl) throw new Error(`models[${index}].baseUrl 不能为空。`);
+    if (!upstreamModel) throw new Error(`models[${index}].model 不能为空。`);
+    return {
+      id,
+      name: String(source.name || upstreamModel).trim() || upstreamModel,
+      protocol,
+      baseUrl,
+      model: upstreamModel,
+      apiKey: String(source.apiKey || '').trim(),
+      vision:
+        source.vision === true || String(source.vision).toLowerCase() === 'true',
+      maxTokens: positiveInt(source.maxTokens, 4096, { min: 64, max: 16384 }),
+    };
+  });
+  const seenIds = new Set();
+  for (const model of models) {
+    if (seenIds.has(model.id)) throw new Error(`models 中存在重复的 id：${model.id}`);
+    seenIds.add(model.id);
+  }
+
+  let defaultModelId = String(
+    env.AIQH_DEFAULT_MODEL_ID || raw.defaultModelId || models[0].id,
+  ).trim();
+  if (!seenIds.has(defaultModelId)) {
+    throw new Error(`defaultModelId "${defaultModelId}" 不存在于 models 中。`);
+  }
 
   const rawLimits = raw.limits || {};
-  const upstreamMaxTokens = positiveInt(
-    env.AIQH_UPSTREAM_MAX_TOKENS || rawUpstream.maxTokens,
-    4096,
-    { min: 64, max: 16384 },
-  );
   const inviteDefaultDays = Math.max(
     0,
     Math.trunc(
@@ -98,23 +127,8 @@ export function loadConfig(env = process.env) {
       env.AIQH_DB_FILE || raw.dbFile || 'server/data/invite.sqlite',
     ),
     timezone: String(env.AIQH_TIMEZONE || raw.timezone || 'Asia/Shanghai'),
-    upstream: {
-      name: String(env.AIQH_UPSTREAM_NAME || rawUpstream.name || model).trim(),
-      protocol,
-      baseUrl,
-      model,
-      apiKey: String(
-        env.AIQH_UPSTREAM_API_KEY !== undefined
-          ? env.AIQH_UPSTREAM_API_KEY
-          : rawUpstream.apiKey || '',
-      ).trim(),
-      vision: String(
-        env.AIQH_UPSTREAM_VISION !== undefined
-          ? env.AIQH_UPSTREAM_VISION
-          : rawUpstream.vision ?? false,
-      ).toLowerCase() === 'true',
-      maxTokens: upstreamMaxTokens,
-    },
+    models,
+    defaultModelId,
     limits: {
       dailyRequests: positiveInt(
         env.AIQH_DAILY_REQUESTS || rawLimits.dailyRequests,

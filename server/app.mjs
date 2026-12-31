@@ -89,13 +89,18 @@ function bearerToken(req) {
   return match ? match[1].trim() : '';
 }
 
-function publicUpstream(config) {
-  return {
-    name: config.upstream.name,
-    model: config.upstream.model,
-    vision: Boolean(config.upstream.vision),
-    maxTokens: Number(config.upstream.maxTokens) || 4096,
-  };
+function publicModels(config) {
+  return config.models.map((model) => ({
+    id: model.id,
+    name: model.name,
+    model: model.model,
+    vision: Boolean(model.vision),
+    maxTokens: Number(model.maxTokens) || 4096,
+  }));
+}
+
+function findModel(config, modelId) {
+  return config.models.find((model) => model.id === modelId) || null;
 }
 
 function publicLimits(config) {
@@ -340,7 +345,8 @@ export function createApp({ config, db }) {
       expiresAt: tokenExpiresAt,
       codeLabel: invite.label || '',
       codeExpiresAt: invite.expires_at || null,
-      upstream: publicUpstream(config),
+      models: publicModels(config),
+      defaultModelId: config.defaultModelId,
       limits: publicLimits(config),
     });
   }
@@ -353,7 +359,8 @@ export function createApp({ config, db }) {
       codeLabel: device.code_label || '',
       expiresAt: device.token_expires_at,
       codeExpiresAt: device.code_expires_at || null,
-      upstream: publicUpstream(config),
+      models: publicModels(config),
+      defaultModelId: config.defaultModelId,
       usage: usageFor(db, device.id, day),
       limits: publicLimits(config),
     });
@@ -364,6 +371,17 @@ export function createApp({ config, db }) {
     const body = await readJsonBody(req, config.limits.maxBodyBytes);
     const system = typeof body.system === 'string' ? body.system.slice(0, 20_000) : '';
     const messages = sanitizeMessages(body.messages);
+    const requestedModelId = String(body.modelId || '').trim();
+    const selectedModel = requestedModelId
+      ? findModel(config, requestedModelId)
+      : findModel(config, config.defaultModelId);
+    if (!selectedModel) {
+      throw new HttpError(
+        400,
+        'MODEL_NOT_FOUND',
+        '服务端没有这个模型，请刷新模型列表后重试。',
+      );
+    }
     const day = dayKey(config.timezone);
     const usage = usageFor(db, device.id, day);
 
@@ -390,21 +408,21 @@ export function createApp({ config, db }) {
 
     const request = buildChatRequest(
       {
-        id: 'managed-upstream',
-        name: config.upstream.name,
-        protocol: config.upstream.protocol,
-        baseUrl: config.upstream.baseUrl,
-        model: config.upstream.model,
-        apiKey: config.upstream.apiKey,
-        vision: config.upstream.vision,
-        maxTokens: config.upstream.maxTokens,
+        id: selectedModel.id,
+        name: selectedModel.name,
+        protocol: selectedModel.protocol,
+        baseUrl: selectedModel.baseUrl,
+        model: selectedModel.model,
+        apiKey: selectedModel.apiKey,
+        vision: selectedModel.vision,
+        maxTokens: selectedModel.maxTokens,
         extraInstructions: '',
       },
       {
         system,
         messages,
         stream: true,
-        maxTokens: config.upstream.maxTokens,
+        maxTokens: selectedModel.maxTokens,
       },
     );
 
@@ -492,7 +510,7 @@ export function createApp({ config, db }) {
             } catch {
               continue;
             }
-            for (const event of parseStreamPayload(config.upstream.protocol, payload)) {
+            for (const event of parseStreamPayload(selectedModel.protocol, payload)) {
               sendEvent(event);
             }
           }
@@ -519,7 +537,7 @@ export function createApp({ config, db }) {
         if (payload) {
           if (payload?.error) {
             sendEvent({ type: 'error', message: errorMessageFromResponse(raw) });
-          } else if (config.upstream.protocol === 'anthropic') {
+          } else if (selectedModel.protocol === 'anthropic') {
             const text = textFromJsonResponse('anthropic', payload);
             if (text) sendEvent({ type: 'text', text });
             if (payload.usage) {

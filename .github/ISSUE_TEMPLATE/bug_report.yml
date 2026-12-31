@@ -29,7 +29,7 @@ body:
     id: version
     attributes:
       label: 扩展版本
-      placeholder: v1.2.0
+      placeholder: v2.0.0
   - type: input
     id: chrome
     attributes:
@@ -62,5 +62,5 @@ body:
       options:
         - label: 已刷新题目页，并在 chrome://extensions 重新加载了扩展
           required: true
-        - label: 已确认问题可以复现，且不是因为未配置模型或 API Key 失效
+        - label: 已确认问题可以复现，且不是因为尚未激活邀请码、服务端未启动或额度用完
           required: true
